@@ -25,3 +25,6 @@ submission.json
 Thumbs.db
 
 results/
+
+# Generates a submission notebook for ARC from the .py modules
+build_arc_submission_notebook.py
