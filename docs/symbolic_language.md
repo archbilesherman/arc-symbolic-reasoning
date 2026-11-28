@@ -89,6 +89,11 @@ using Python integers while remaining semantically distinct.
 | Object | Represented collection of occupied cells |
 | ObjectSet | Collection of represented objects |
 | Region | Collection of spatial positions |
+| MultiColorObject | Connected object preserving individual cell colors |
+| MultiColorObjectSet | Collection of multicolor objects |
+
+Monochromatic and multicolor objects are represented using distinct symbolic types. Although they share geometric properties, their color semantics differ. The symbolic language reuses the existing ARCObject and MultiColorObject implementations without duplicating their
+representation logic.
 
 Additional types may be introduced when required by subsequent
 representation extensions.
