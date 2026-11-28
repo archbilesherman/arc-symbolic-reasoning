@@ -297,6 +297,8 @@ def test_all_primitive_families_registered(registry):
         ARITHMETIC_PRIMITIVES,
         LOGIC_PRIMITIVES,
         COLLECTION_PRIMITIVES,
+        COLOR_PRIMITIVES,
+        TRANSFORMATION_PRIMITIVES,
     )
 
     expected = (
@@ -306,6 +308,8 @@ def test_all_primitive_families_registered(registry):
         + ARITHMETIC_PRIMITIVES
         + LOGIC_PRIMITIVES
         + COLLECTION_PRIMITIVES
+        + COLOR_PRIMITIVES
+        + TRANSFORMATION_PRIMITIVES
     )
 
     assert len(registry) == len(expected)
