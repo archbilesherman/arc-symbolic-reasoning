@@ -294,12 +294,18 @@ def test_all_primitive_families_registered(registry):
         ENTITY_PRIMITIVES,
         ATTRIBUTE_PRIMITIVES,
         SPATIAL_PRIMITIVES,
+        ARITHMETIC_PRIMITIVES,
+        LOGIC_PRIMITIVES,
+        COLLECTION_PRIMITIVES,
     )
 
     expected = (
         ENTITY_PRIMITIVES
         + ATTRIBUTE_PRIMITIVES
         + SPATIAL_PRIMITIVES
+        + ARITHMETIC_PRIMITIVES
+        + LOGIC_PRIMITIVES
+        + COLLECTION_PRIMITIVES
     )
 
     assert len(registry) == len(expected)

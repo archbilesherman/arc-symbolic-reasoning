@@ -28,6 +28,35 @@ class SymbolicType(Enum):
     MULTICOLOR_OBJECT = "multicolor_object"
     MULTICOLOR_OBJECT_SET = "multicolor_object_set"
 
+    OBJECT_GROUPS = "object_groups"
+    MULTICOLOR_OBJECT_GROUPS = "multicolor_object_groups"
+
+COLLECTION_ELEMENT_TYPES = {
+    SymbolicType.OBJECT_SET: SymbolicType.OBJECT,
+    SymbolicType.MULTICOLOR_OBJECT_SET: SymbolicType.MULTICOLOR_OBJECT,
+    SymbolicType.OBJECT_GROUPS: SymbolicType.OBJECT_SET,
+    SymbolicType.MULTICOLOR_OBJECT_GROUPS: SymbolicType.MULTICOLOR_OBJECT_SET,
+}
+
+COLLECTION_TYPES_BY_ELEMENT = {
+    element_type: collection_type
+    for collection_type, element_type in COLLECTION_ELEMENT_TYPES.items()
+}
+
+GROUP_RESULT_TYPES = {
+    SymbolicType.OBJECT_SET: SymbolicType.OBJECT_GROUPS,
+    SymbolicType.MULTICOLOR_OBJECT_SET: SymbolicType.MULTICOLOR_OBJECT_GROUPS,
+}
+
+GROUP_KEY_TYPES = frozenset({
+    SymbolicType.BOOLEAN,
+    SymbolicType.INTEGER,
+    SymbolicType.COLOR,
+    SymbolicType.POSITION,
+    SymbolicType.VECTOR,
+    SymbolicType.CELL,
+    SymbolicType.REGION,
+})
 
 class SymbolicValueError(ValueError):
     """A runtime value does not conform to its declared symbolic type."""
@@ -343,6 +372,40 @@ def _normalize_object_set(
     return objects
 
 
+def _normalize_groups(
+    value: Any,
+    *,
+    multicolor: bool,
+) -> tuple:
+    """Normalize a partition of objects into immutable groups."""
+    if not isinstance(value, (tuple, list)):
+        raise SymbolicValueError(
+            "Object groups must be an ordered sequence"
+        )
+
+    groups = tuple(
+        _normalize_object_set(group, multicolor=multicolor)
+        for group in value
+    )
+
+    seen = set()
+
+    for group in groups:
+        if not group:
+            raise SymbolicValueError(
+                "An individual object group cannot be empty"
+            )
+
+        for obj in group:
+            if obj in seen:
+                raise SymbolicValueError(
+                    "Object groups cannot contain overlapping members"
+                )
+
+            seen.add(obj)
+
+    return groups
+
 # Public Runtime Validation
 
 def normalize_value(
@@ -426,6 +489,18 @@ def normalize_value(
             multicolor=True,
         )
 
+    if symbolic_type is SymbolicType.OBJECT_GROUPS:
+        return _normalize_groups(
+            value,
+            multicolor=False,
+        )
+
+    if symbolic_type is SymbolicType.MULTICOLOR_OBJECT_GROUPS:
+        return _normalize_groups(
+            value,
+            multicolor=True,
+        )
+    
     raise SymbolicValueError(
         f"Unsupported symbolic type: {symbolic_type}"
     )

@@ -22,6 +22,12 @@ from .expressions import (
     position,
     vector,
     cell,
+    CollectionQuery,
+    QueryOperation,
+    filter_by,
+    argmax,
+    argmin,
+    group_by,
 )
 
 from .context import (
@@ -103,4 +109,12 @@ __all__ = [
     "ApplicabilityError",
     "PrimitiveResultError",
     "evaluate",
+
+    # Scoped collection quereies
+    "CollectionQuery",
+    "QueryOperation",
+    "filter_by",
+    "argmax",
+    "argmin",
+    "group_by",
 ]

@@ -8,6 +8,8 @@ from .expressions import (
     Variable,
     Call,
     LITERAL_TYPES,
+    CollectionQuery,
+    QueryOperation,
 )
 
 from .registry import (
@@ -19,6 +21,9 @@ from .types import (
     SymbolicType,
     is_compatible,
     is_valid_value,
+    COLLECTION_ELEMENT_TYPES,
+    GROUP_RESULT_TYPES,
+    GROUP_KEY_TYPES,
 )
 
 
@@ -29,6 +34,84 @@ class ValidationError(ValueError):
 
 
 # Internal Expression Validation
+
+def _infer_query_type(
+    expression: CollectionQuery,
+    registry: PrimitiveRegistry,
+    variable_types: Mapping[str, SymbolicType],
+    path: str,
+) -> SymbolicType:
+    """Validate collection queries and their scoped bodies."""
+    collection_type = _infer_type(
+        expression.collection,
+        registry,
+        variable_types,
+        f"{path}.collection",
+    )
+
+    if collection_type not in COLLECTION_ELEMENT_TYPES:
+        raise ValidationError(
+            f"{path}: {collection_type.value} is not a supported collection"
+        )
+
+    element_type = COLLECTION_ELEMENT_TYPES[collection_type]
+
+    if not is_compatible(
+        expression.variable.symbolic_type,
+        element_type,
+    ):
+        raise ValidationError(
+            f"{path}: query variable must have type "
+            f"{element_type.value}; received "
+            f"{expression.variable.symbolic_type.value}"
+        )
+
+    scoped_types = dict(variable_types)
+
+    scoped_types[expression.variable.name] = element_type
+
+    body_type = _infer_type(
+        expression.body,
+        registry,
+        scoped_types,
+        f"{path}.body",
+    )
+
+    operation = expression.operation
+
+    if operation is QueryOperation.FILTER:
+        if body_type is not SymbolicType.BOOLEAN:
+            raise ValidationError(
+                f"{path}: filter predicate must return boolean"
+            )
+
+        return collection_type
+
+    if operation in (QueryOperation.ARGMAX, QueryOperation.ARGMIN):
+        if body_type is not SymbolicType.INTEGER:
+            raise ValidationError(
+                f"{path}: ranking expression must return integer"
+            )
+
+        return collection_type
+
+    if operation is QueryOperation.GROUP_BY:
+        if collection_type not in GROUP_RESULT_TYPES:
+            raise ValidationError(
+                f"{path}: grouping requires an object collection"
+            )
+
+        if body_type not in GROUP_KEY_TYPES:
+            raise ValidationError(
+                f"{path}: unsupported grouping key type "
+                f"{body_type.value}"
+            )
+
+        return GROUP_RESULT_TYPES[collection_type]
+
+    raise ValidationError(
+        f"{path}: unsupported query operation"
+    )
 
 def _infer_type(
     expression: Expression,
@@ -78,6 +161,14 @@ def _infer_type(
             )
 
         return expression.symbolic_type
+
+    if isinstance(expression, CollectionQuery):
+        return _infer_query_type(
+            expression,
+            registry,
+            variable_types,
+            path,
+        )
 
     # Primitive call expressions
     if isinstance(expression, Call):

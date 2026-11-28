@@ -9,6 +9,8 @@ from .expressions import (
     Literal,
     Variable,
     Call,
+    CollectionQuery,
+    QueryOperation,
 )
 
 from .registry import (
@@ -20,6 +22,8 @@ from .types import (
     SymbolicType,
     SymbolicValueError,
     normalize_value,
+    COLLECTION_TYPES_BY_ELEMENT,
+    GROUP_RESULT_TYPES,
 )
 
 from .validation import validate_expression
@@ -42,6 +46,97 @@ class PrimitiveResultError(ExecutionError):
     an ordinary hypothesis applicability failure.
     """
 
+def _evaluate_collection_query(
+    expression: CollectionQuery,
+    context: ExecutionContext,
+    registry: PrimitiveRegistry,
+    path: str,
+) -> Any:
+    """Evaluate a scoped expression over collection members."""
+    collection = _evaluate(
+        expression.collection,
+        context,
+        registry,
+        f"{path}.collection",
+    )
+
+    operation = expression.operation
+
+    collection_type = COLLECTION_TYPES_BY_ELEMENT[
+        expression.variable.symbolic_type
+    ]
+
+    if (
+        operation in (QueryOperation.ARGMAX, QueryOperation.ARGMIN)
+        and not collection
+    ):
+        raise ApplicabilityError(
+            f"{path}: cannot rank an empty collection"
+        )
+
+    evaluated = []
+
+    for index, item in enumerate(collection):
+        scoped_context = context.with_binding(
+            expression.variable.name,
+            item,
+            expression.variable.symbolic_type,
+        )
+
+        result = _evaluate(
+            expression.body,
+            scoped_context,
+            registry,
+            f"{path}.body[{index}]",
+        )
+
+        evaluated.append((item, result))
+
+    if operation is QueryOperation.FILTER:
+        result = tuple(
+            item
+            for item, predicate in evaluated
+            if predicate
+        )
+
+        return normalize_value(result, collection_type)
+
+    if operation in (QueryOperation.ARGMAX, QueryOperation.ARGMIN):
+        select_score = (
+            max if operation is QueryOperation.ARGMAX else min
+        )
+
+        best_score = select_score(
+            score for _, score in evaluated
+        )
+
+        result = tuple(
+            item
+            for item, score in evaluated
+            if score == best_score
+        )
+
+        return normalize_value(result, collection_type)
+
+    if operation is QueryOperation.GROUP_BY:
+        groups = {}
+
+        for item, key in evaluated:
+            groups.setdefault(key, []).append(item)
+
+        result = tuple(
+            tuple(group)
+            for group in groups.values()
+        )
+
+        return normalize_value(
+            result,
+            GROUP_RESULT_TYPES[collection_type],
+        )
+
+    raise TypeError(
+        f"Unsupported query operation: {operation}"
+    )
 
 # Internal Expression Evaluation
 
@@ -64,6 +159,14 @@ def _evaluate(
             expected_type=expression.symbolic_type,
         )
 
+    if isinstance(expression, CollectionQuery):
+        return _evaluate_collection_query(
+            expression,
+            context,
+            registry,
+            path,
+        )
+    
     # Primitive call expressions
     if isinstance(expression, Call):
         primitive = registry.get(expression.name)

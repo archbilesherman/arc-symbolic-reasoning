@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any, Iterator
 
 from .types import (
@@ -11,9 +12,6 @@ from .types import (
     normalize_value,
 )
 
-
-# Literal expressions should contain immutable, reusable values.
-# Example-specific grids and objects belong in execution contexts.
 
 LITERAL_TYPES = frozenset({
     SymbolicType.BOOLEAN,
@@ -24,8 +22,6 @@ LITERAL_TYPES = frozenset({
     SymbolicType.CELL,
 })
 
-
-# Literal Expressions
 
 @dataclass(frozen=True, slots=True)
 class Literal:
@@ -42,8 +38,8 @@ class Literal:
 
         if self.symbolic_type not in LITERAL_TYPES:
             raise SymbolicValueError(
-                f"Literals of type "
-                f"{self.symbolic_type.value} are not supported"
+                f"Literals of type {self.symbolic_type.value} "
+                "are not supported"
             )
 
         normalized = normalize_value(
@@ -51,14 +47,8 @@ class Literal:
             self.symbolic_type,
         )
 
-        object.__setattr__(
-            self,
-            "value",
-            normalized,
-        )
+        object.__setattr__(self, "value", normalized)
 
-
-# Variable Expressions
 
 @dataclass(frozen=True, slots=True)
 class Variable:
@@ -68,10 +58,7 @@ class Variable:
     symbolic_type: SymbolicType
 
     def __post_init__(self) -> None:
-        if (
-            not isinstance(self.name, str)
-            or not self.name.isidentifier()
-        ):
+        if not isinstance(self.name, str) or not self.name.isidentifier():
             raise ValueError(
                 f"Invalid variable name: {self.name!r}"
             )
@@ -82,20 +69,15 @@ class Variable:
             )
 
 
-# Primitive Call Expressions
-
 @dataclass(frozen=True, slots=True)
 class Call:
-    """An application of a named primitive to child expressions."""
+    """An application of a registered primitive."""
 
     name: str
     arguments: tuple[Expression, ...] = ()
 
     def __post_init__(self) -> None:
-        if (
-            not isinstance(self.name, str)
-            or not self.name.isidentifier()
-        ):
+        if not isinstance(self.name, str) or not self.name.isidentifier():
             raise ValueError(
                 f"Invalid primitive name: {self.name!r}"
             )
@@ -106,7 +88,7 @@ class Call:
             )
 
         if not all(
-            isinstance(argument, (Literal, Variable, Call))
+            isinstance(argument, (Literal, Variable, Call, CollectionQuery))
             for argument in self.arguments
         ):
             raise TypeError(
@@ -114,19 +96,63 @@ class Call:
             )
 
 
-# Expression Types
-Expression = Literal | Variable | Call
+class QueryOperation(Enum):
+    """Supported scoped collection operations."""
+
+    FILTER = "filter"
+    ARGMAX = "argmax"
+    ARGMIN = "argmin"
+    GROUP_BY = "group_by"
 
 
-# Structural Inspection
+@dataclass(frozen=True, slots=True)
+class CollectionQuery:
+    """Evaluate a scoped expression against collection members."""
 
-def children(
-    expression: Expression,
-) -> tuple[Expression, ...]:
-    """Return the immediate children of an expression."""
+    operation: QueryOperation
+    collection: Expression
+    variable: Variable
+    body: Expression
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.operation, QueryOperation):
+            raise ValueError(
+                "A collection query requires a valid operation"
+            )
+
+        if not isinstance(self.variable, Variable):
+            raise TypeError(
+                "A collection query requires a variable binder"
+            )
+
+        expression_types = (
+            Literal,
+            Variable,
+            Call,
+            CollectionQuery,
+        )
+
+        if not isinstance(self.collection, expression_types):
+            raise TypeError(
+                "Query collection must be a symbolic expression"
+            )
+
+        if not isinstance(self.body, expression_types):
+            raise TypeError(
+                "Query body must be a symbolic expression"
+            )
+
+
+Expression = Literal | Variable | Call | CollectionQuery
+
+
+def children(expression: Expression) -> tuple[Expression, ...]:
+    """Return the executable children of an expression."""
     if isinstance(expression, Call):
         return expression.arguments
+
+    if isinstance(expression, CollectionQuery):
+        return expression.collection, expression.body
 
     if isinstance(expression, (Literal, Variable)):
         return ()
@@ -136,15 +162,8 @@ def children(
     )
 
 
-def walk(
-    expression: Expression,
-) -> Iterator[Expression]:
-    """Traverse an expression tree in preorder.
-
-    Visits the current expression before recursively visiting
-    its children from left to right.
-    """
-
+def walk(expression: Expression) -> Iterator[Expression]:
+    """Traverse an expression tree in preorder."""
     descendants = children(expression)
 
     yield expression
@@ -153,11 +172,8 @@ def walk(
         yield from walk(child)
 
 
-def format_expression(
-    expression: Expression,
-) -> str:
+def format_expression(expression: Expression) -> str:
     """Return a deterministic, human-readable expression string."""
-
     if isinstance(expression, Literal):
         return (
             f"{expression.symbolic_type.value}"
@@ -178,62 +194,92 @@ def format_expression(
 
         return f"{expression.name}({arguments})"
 
+    if isinstance(expression, CollectionQuery):
+        collection = format_expression(expression.collection)
+        variable = format_expression(expression.variable)
+        body = format_expression(expression.body)
+
+        return (
+            f"{expression.operation.value}("
+            f"{collection}, {variable} -> {body})"
+        )
+
     raise TypeError(
         f"Unsupported expression: {type(expression)}"
     )
 
 
-# Literal Constructors
-
 def boolean(value: bool) -> Literal:
-    """Construct a Boolean literal."""
-
-    return Literal(
-        value,
-        SymbolicType.BOOLEAN,
-    )
+    return Literal(value, SymbolicType.BOOLEAN)
 
 
 def integer(value: int) -> Literal:
-    """Construct an Integer literal."""
-
-    return Literal(
-        value,
-        SymbolicType.INTEGER,
-    )
+    return Literal(value, SymbolicType.INTEGER)
 
 
 def color(value: int) -> Literal:
-    """Construct an ARC Color literal."""
-
-    return Literal(
-        value,
-        SymbolicType.COLOR,
-    )
+    return Literal(value, SymbolicType.COLOR)
 
 
 def position(row: int, col: int) -> Literal:
-    """Construct an absolute Position literal."""
-
-    return Literal(
-        (row, col),
-        SymbolicType.POSITION,
-    )
+    return Literal((row, col), SymbolicType.POSITION)
 
 
 def vector(row: int, col: int) -> Literal:
-    """Construct a relative Vector literal."""
-
-    return Literal(
-        (row, col),
-        SymbolicType.VECTOR,
-    )
+    return Literal((row, col), SymbolicType.VECTOR)
 
 
 def cell(row: int, col: int, value: int) -> Literal:
-    """Construct a colored Cell literal."""
+    return Literal((row, col, value), SymbolicType.CELL)
 
-    return Literal(
-        (row, col, value),
-        SymbolicType.CELL,
+
+def filter_by(
+    collection: Expression,
+    variable: Variable,
+    predicate: Expression,
+) -> CollectionQuery:
+    return CollectionQuery(
+        QueryOperation.FILTER,
+        collection,
+        variable,
+        predicate,
+    )
+
+
+def argmax(
+    collection: Expression,
+    variable: Variable,
+    score: Expression,
+) -> CollectionQuery:
+    return CollectionQuery(
+        QueryOperation.ARGMAX,
+        collection,
+        variable,
+        score,
+    )
+
+
+def argmin(
+    collection: Expression,
+    variable: Variable,
+    score: Expression,
+) -> CollectionQuery:
+    return CollectionQuery(
+        QueryOperation.ARGMIN,
+        collection,
+        variable,
+        score,
+    )
+
+
+def group_by(
+    collection: Expression,
+    variable: Variable,
+    key: Expression,
+) -> CollectionQuery:
+    return CollectionQuery(
+        QueryOperation.GROUP_BY,
+        collection,
+        variable,
+        key,
     )
