@@ -10,6 +10,9 @@ from tqdm.auto import tqdm
 from .operators import ObjectOperator
 from .solver import solve_task
 
+from concurrent.futures import ProcessPoolExecutor
+from itertools import repeat
+
 
 CONFIGURATIONS = {
     "pixel": dict(
@@ -84,11 +87,58 @@ CONFIGURATIONS = {
     ),
 }
 
+CONFIGURATIONS["v6_symbolic"] = dict(
+    enable_legacy=False,
+    include_objects=False,
+    include_relations=False,
+    include_motion=False,
+    enable_symbolic_synthesis=True,
+    max_symbolic_candidates=800,
+    max_symbolic_survivors=32,
+)
+
+CONFIGURATIONS["v6_full"] = {
+    **CONFIGURATIONS["v5_full"],
+    "enable_symbolic_synthesis": True,
+    "max_symbolic_candidates": 800,
+    "max_symbolic_survivors": 32,
+}
 
 def load_json(path: Path) -> dict:
     with path.open(encoding="utf-8") as file:
         return json.load(file)
 
+def _solve_evaluation_task(task_id, task, settings):
+    start = perf_counter()
+
+    predictions, survivors, history = solve_task(
+        task, **settings
+    )
+
+    runtime = perf_counter() - start
+
+    return task_id, predictions, survivors, history, runtime
+
+
+def _iter_task_results(challenges, selected_ids, settings, workers):
+    """Solve independent ARC tasks with optional multiprocessing."""
+    if workers == 1:
+        for task_id in selected_ids:
+            yield _solve_evaluation_task(
+                task_id,
+                challenges[task_id],
+                settings,
+            )
+        return
+
+    with ProcessPoolExecutor(max_workers=workers) as executor:
+        yield from executor.map(
+            _solve_evaluation_task,
+            selected_ids,
+            (challenges[task_id] for task_id in selected_ids),
+            repeat(settings),
+            chunksize=1,
+        )
 
 def evaluate_arc(
     challenges: dict,
@@ -97,13 +147,16 @@ def evaluate_arc(
     configuration: str = "full",
     max_tasks: int | None = None,
     task_ids: list[str] | None = None,
+    workers: int = 1,
 ) -> dict:
     """Evaluate without accessing held-out outputs during inference."""
     if configuration not in CONFIGURATIONS:
         raise ValueError(f"Unknown configuration: {configuration}")
     if max_tasks is not None and max_tasks < 1:
         raise ValueError("max_tasks must be positive or None")
-
+    if type(workers) is not int or workers < 1:
+        raise ValueError("workers must be a positive integer")
+    
     selected_ids = list(challenges) if task_ids is None else list(dict.fromkeys(task_ids))
     unknown = [name for name in selected_ids if name not in challenges]
     if unknown:
@@ -148,15 +201,27 @@ def evaluate_arc(
     tasks_with_composite_survivors = 0
     tasks_solved_with_multicolor_survivors = 0
     tasks_solved_with_composite_survivors = 0
+    symbolic_searches_total = 0
+    symbolic_candidates_tested_total = 0
+    symbolic_example_evaluations_total = 0
+    symbolic_intermediate_evaluations_total = 0
+    tasks_with_symbolic_survivors = 0
+    tasks_solved_with_symbolic_survivors = 0
 
-    for task_id in tqdm(selected_ids, desc=f"ARC {configuration}"):
+    for task_id in selected_ids:
         if task_id not in solutions:
             raise KeyError(f"Missing solutions for task {task_id}")
-        start = perf_counter()
-        predictions, survivors, history = solve_task(
-            challenges[task_id], **settings
-        )
-        runtime = perf_counter() - start
+
+    evaluation_start = perf_counter()
+
+    results = _iter_task_results(
+        challenges,
+        selected_ids,
+        settings,
+        workers,
+    )
+
+    for task_id, predictions, survivors, history, runtime in tqdm(results, total=len(selected_ids), desc=f"ARC {configuration}"):
         total_runtime += runtime
 
         truths = solutions[task_id]
@@ -200,6 +265,41 @@ def evaluate_arc(
         task_composition_pairs = sum(x.get('composition_pair_evaluations',0) for x in history)
         multicolor_survivors = [h for h in survivors if h.representation == 'multicolor']
         composite_survivors = [h for h in survivors if h.representation == 'composite']
+        symbolic_survivors = [
+            h for h in survivors
+            if h.representation == "symbolic"
+        ]
+
+        task_symbolic_searches = sum(
+            int(stage.get("symbolic_synthesis_triggered", False))
+            for stage in history
+        )
+
+        task_symbolic_candidates = sum(
+            stage.get("symbolic_candidates_tested", 0)
+            for stage in history
+        )
+
+        task_symbolic_evaluations = sum(
+            stage.get("symbolic_example_evaluations", 0)
+            for stage in history
+        )
+
+        task_symbolic_intermediates = sum(
+            stage.get("symbolic_intermediate_evaluations", 0)
+            for stage in history
+        )
+
+        symbolic_searches_total += task_symbolic_searches
+        symbolic_candidates_tested_total += task_symbolic_candidates
+        symbolic_example_evaluations_total += task_symbolic_evaluations
+        symbolic_intermediate_evaluations_total += task_symbolic_intermediates
+
+        tasks_with_symbolic_survivors += int(bool(symbolic_survivors))
+
+        tasks_solved_with_symbolic_survivors += int(
+            task_solved and bool(symbolic_survivors)
+        )
         multicolor_proposals_total += task_multicolor_proposals
         multicolor_evaluations_total += task_multicolor_evaluations
         composition_prefix_evaluations_total += task_composition_prefixes
@@ -270,9 +370,16 @@ def evaluate_arc(
             "composition_prefix_evaluations": task_composition_prefixes,
             "composition_pair_evaluations": task_composition_pairs,
             "composite_survivors": len(composite_survivors),
+            "symbolic_searches": task_symbolic_searches,
+            "symbolic_candidates_tested": task_symbolic_candidates,
+            "symbolic_example_evaluations": task_symbolic_evaluations,
+            "symbolic_intermediate_evaluations": task_symbolic_intermediates,
+            "symbolic_survivors": len(symbolic_survivors),
         }
 
+    wall_runtime = perf_counter() - evaluation_start
     tasks_count = len(selected_ids)
+
     return {
         "metadata": {
             "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -280,6 +387,7 @@ def evaluate_arc(
             "solver_options": settings,
             "max_tasks": max_tasks,
             "selected_task_ids": list(selected_ids) if task_ids is not None else None,
+            "workers": workers,
         },
         "summary": {
             "tasks": tasks_count,
@@ -303,6 +411,7 @@ def evaluate_arc(
                 evaluated_candidates / tasks_count
             ),
             "total_solver_runtime_seconds": round(total_runtime, 3),
+            "wall_runtime_seconds": round(wall_runtime, 3),
             "average_solver_runtime_seconds": round(total_runtime / tasks_count, 4),
             "concept_learning_triggers_total": learning_triggers,
             "version_space_recoveries_total": recovered_version_spaces,
@@ -326,6 +435,12 @@ def evaluate_arc(
             "tasks_solved_with_composite_survivors": tasks_solved_with_composite_survivors,
             "failure_category_counts": dict(sorted(failure_category_totals.items())),
             "evidence_rejection_counts": dict(sorted(evidence_rejection_totals.items())),
+            "symbolic_searches_total": symbolic_searches_total,
+            "symbolic_candidates_tested_total": symbolic_candidates_tested_total,
+            "symbolic_example_evaluations_total": symbolic_example_evaluations_total,
+            "symbolic_intermediate_evaluations_total": symbolic_intermediate_evaluations_total,
+            "tasks_with_symbolic_survivors": tasks_with_symbolic_survivors,
+            "tasks_solved_with_symbolic_survivors": tasks_solved_with_symbolic_survivors,
         },
         "tasks": records,
     }
@@ -350,10 +465,18 @@ def main():
         "--task-ids", type=str, default=None,
         help="Comma-separated ARC task IDs for targeted diagnostics",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Number of parallel task evaluation processes",
+    )
     args = parser.parse_args()
 
     if args.max_tasks < 0:
         parser.error("--max-tasks must be nonnegative")
+    if args.workers < 1:
+        parser.error("--workers must be positive")
     if args.output.exists():
         parser.error(
             f"Output already exists: {args.output}. "
@@ -373,6 +496,7 @@ def main():
         max_tasks=args.max_tasks or None,
         task_ids=[x.strip() for x in args.task_ids.split(',') if x.strip()]
                  if args.task_ids else None,
+        workers=args.workers,
     )
     report["metadata"].update({
         "split": args.split,

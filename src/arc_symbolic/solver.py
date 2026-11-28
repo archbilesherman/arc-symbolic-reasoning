@@ -32,18 +32,37 @@ def compute_version_space(
     max_multicolor_candidates=128,
     max_composition_prefixes=20,
     max_composition_pairs=256,
+    enable_legacy=True,
+    enable_symbolic_synthesis=False,
+    max_symbolic_candidates=800,
+    max_symbolic_survivors=32,
 ):
-    candidates = generate_hypotheses(
-        task,
-        include_objects=include_objects,
-        include_relations=include_relations,
-        include_motion=include_motion,
+    candidates = (
+        generate_hypotheses(
+            task,
+            include_objects=include_objects,
+            include_relations=include_relations,
+            include_motion=include_motion,
+        )
+        if enable_legacy
+        else []
     )
+    
     initial_count = len(candidates)
     history = []
     memory = []
-    memory_enabled = include_objects and (enable_revision_memory or enable_counterexample_revision)
-    diagnostics_enabled = enable_failure_diagnostics or enable_counterexample_revision
+    
+    memory_enabled = (
+        enable_legacy
+        and include_objects
+        and (enable_revision_memory or enable_counterexample_revision)
+    )
+
+    diagnostics_enabled = (
+        enable_legacy
+        and (enable_failure_diagnostics or enable_counterexample_revision)
+    )
+    
     if memory_enabled:
         from .revision_memory import MemoryEntry, remember_failed, retain_best
 
@@ -98,8 +117,13 @@ def compute_version_space(
         composition_diagnostics = {}
         revision_diagnostics = {}
         evidence_rejections = {}
+        symbolic_triggered = False
+        symbolic_candidates_tested = 0
+        symbolic_example_evaluations = 0
+        symbolic_intermediate_evaluations = 0
+        symbolic_stop_reason = None
 
-        if not surviving and enable_concept_learning and include_objects:
+        if enable_legacy and not surviving and enable_concept_learning and include_objects:
             triggered = True
             observed = task['train'][:index]
             if enable_failure_diagnostics:
@@ -137,7 +161,7 @@ def compute_version_space(
 
         # Alternative multicolor grouping can recover hypotheses that cannot
         # be expressed through monochromatic object segmentation.
-        if not surviving and enable_multicolor_objects and include_objects:
+        if enable_legacy and not surviving and enable_multicolor_objects and include_objects:
             from .multicolor import propose_multicolor_hypotheses
             proposed = propose_multicolor_hypotheses(
                 task['train'][:index], max_candidates=max_multicolor_candidates
@@ -148,7 +172,7 @@ def compute_version_space(
             )
 
         # This bounded search only runs after all single-step mechanisms fail.
-        if not surviving and enable_composition:
+        if enable_legacy and not surviving and enable_composition:
             from .composition import find_composite_survivors
             surviving, composition_diagnostics = find_composite_survivors(
                 task['train'][:index], memories=memory,
@@ -159,13 +183,51 @@ def compute_version_space(
         if surviving and (multicolor_proposed or composition_diagnostics):
             recovery = True
 
+        # Symbolic synthesis runs once, after all demonstrations are observed.
+        if (
+            enable_symbolic_synthesis
+            and not surviving
+            and index == len(task["train"])
+        ):
+            from .hypotheses import make_hypothesis
+            from .symbolic.program import SymbolicProgram
+            from .symbolic.synthesis import SynthesisConfig, synthesize
+
+            symbolic_triggered = True
+
+            result = synthesize(
+                task["train"][:index],
+                config=SynthesisConfig(
+                    max_candidates=max_symbolic_candidates,
+                    max_survivors=max_symbolic_survivors,
+                ),
+            )
+
+            symbolic_candidates_tested = result.candidates_tested
+            symbolic_example_evaluations = result.example_evaluations
+            symbolic_intermediate_evaluations = result.intermediate_evaluations
+            symbolic_stop_reason = result.stop_reason
+
+            surviving = [
+                make_hypothesis(SymbolicProgram(expression))
+                for expression in result.expressions
+            ]
+
+            if surviving and enable_legacy:
+                recovery = True
+
         history.append({
             'examples_seen': index,
-            'evaluated': (base_evaluated + memory_evaluated
-                          + revision_evaluated + learned_evaluated
-                          + multicolor_evaluated
-                          + composition_diagnostics.get('pair_evaluations', 0)
-                          + composition_diagnostics.get('prefix_evaluations', 0)),
+            'evaluated': (
+                base_evaluated
+                + memory_evaluated
+                + revision_evaluated
+                + learned_evaluated
+                + multicolor_evaluated
+                + composition_diagnostics.get('pair_evaluations', 0)
+                + composition_diagnostics.get('prefix_evaluations', 0)
+                + symbolic_example_evaluations
+            ),
             'base_evaluated': base_evaluated,
             'total_survivors': len(surviving),
             'pixel_survivors': sum(h.representation == 'pixel' for h in surviving),
@@ -199,6 +261,15 @@ def compute_version_space(
             'composition_prefixes_selected': composition_diagnostics.get('prefixes_selected',0),
             'composition_pair_evaluations': composition_diagnostics.get('pair_evaluations',0),
             'composite_survivors': sum(h.representation == 'composite' for h in surviving),
+            'symbolic_synthesis_triggered': symbolic_triggered,
+            'symbolic_candidates_tested': symbolic_candidates_tested,
+            'symbolic_example_evaluations': symbolic_example_evaluations,
+            'symbolic_intermediate_evaluations': symbolic_intermediate_evaluations,
+            'symbolic_stop_reason': symbolic_stop_reason,
+            'symbolic_survivors': sum(
+                h.representation == 'symbolic'
+                for h in surviving
+            ),
         })
         candidates = surviving
 
@@ -259,6 +330,10 @@ def solve_task(
     max_multicolor_candidates=128,
     max_composition_prefixes=20,
     max_composition_pairs=256,
+    enable_legacy=True,
+    enable_symbolic_synthesis=False,
+    max_symbolic_candidates=800,
+    max_symbolic_survivors=32,
 ):
     survivors, history = compute_version_space(
         task,
@@ -279,6 +354,10 @@ def solve_task(
         max_multicolor_candidates=max_multicolor_candidates,
         max_composition_prefixes=max_composition_prefixes,
         max_composition_pairs=max_composition_pairs,
+        enable_legacy=enable_legacy,
+        enable_symbolic_synthesis=enable_symbolic_synthesis,
+        max_symbolic_candidates=max_symbolic_candidates,
+        max_symbolic_survivors=max_symbolic_survivors,
     )
     answers = [predict_two(item['input'], survivors) for item in task['test']]
     return answers, survivors, history

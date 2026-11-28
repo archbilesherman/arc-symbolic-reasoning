@@ -5,6 +5,8 @@ import numpy as np
 from .operators import ObjectOperator, MultiColorOperator
 from .programs import CompositeProgram
 from .pixels import PixelOperator
+from .symbolic.program import SymbolicProgram
+from .symbolic.synthesis_grammar import expression_size
 
 
 @dataclass(frozen=True)
@@ -20,7 +22,7 @@ class CandidateHypothesis:
 
 
 def make_hypothesis(
-    program: PixelOperator | ObjectOperator | MultiColorOperator | CompositeProgram,
+    program: PixelOperator | ObjectOperator | MultiColorOperator | CompositeProgram | SymbolicProgram,
 ) -> CandidateHypothesis:
     if isinstance(program, PixelOperator):
         representation = "pixel"
@@ -57,6 +59,14 @@ def make_hypothesis(
         representation = "composite"
         # Complexity penalizes length while preserving the atomic scoring.
         cost = 2 + sum(make_hypothesis(step).complexity for step in program.steps)
+    
+    elif isinstance(program, SymbolicProgram):
+        return CandidateHypothesis(
+            program=program,
+            representation="symbolic",
+            complexity=expression_size(program.expression),
+            label=f"symbolic:{program.label}",
+        )
     else:
         raise TypeError(f"Unsupported program type: {type(program)}")
 
