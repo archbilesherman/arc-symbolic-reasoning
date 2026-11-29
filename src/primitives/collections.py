@@ -1,7 +1,7 @@
 """Collection primitives for objects and object groups."""
 
-from ..registry import Primitive, PrimitiveApplicabilityError
-from ..types import SymbolicType
+from ..symbolic.registry import Primitive, PrimitiveApplicabilityError
+from ..symbolic.types import SymbolicType
 
 
 T = SymbolicType

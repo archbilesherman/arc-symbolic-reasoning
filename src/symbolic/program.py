@@ -1,4 +1,4 @@
-"""Executable symbolic programs compatible with the legacy hypothesis interface."""
+"""Executable, typed symbolic hypothesis programs."""
 
 from dataclasses import dataclass
 from functools import lru_cache
@@ -8,7 +8,7 @@ import numpy as np
 from .context import ExecutionContext
 from .expressions import Expression, format_expression
 from .interpreter import evaluate, ApplicabilityError
-from .primitives import build_registry
+from ..primitives import build_registry
 from .types import SymbolicType
 from .validation import validate_expression
 

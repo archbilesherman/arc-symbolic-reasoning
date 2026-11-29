@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from src.arc_symbolic.symbolic import (
+from src.symbolic import (
     SymbolicType,
     ExecutionContext,
     Variable,
@@ -20,7 +20,7 @@ from src.arc_symbolic.symbolic import (
     validate_expression,
     format_expression,
 )
-from src.arc_symbolic.symbolic.primitives import build_registry
+from src.primitives import build_registry
 
 
 T = SymbolicType

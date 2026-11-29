@@ -2,8 +2,8 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from src.arc_symbolic.symbolic.types import SymbolicType
-from src.arc_symbolic.symbolic.registry import (
+from src.symbolic.types import SymbolicType
+from src.symbolic.registry import (
     Primitive,
     PrimitiveRegistry,
     RegistryError,

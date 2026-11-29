@@ -1,6 +1,6 @@
 import pytest
 
-from src.arc_symbolic.symbolic import (
+from src.symbolic import (
     SymbolicType,
     ExecutionContext,
     Variable,
@@ -12,7 +12,7 @@ from src.arc_symbolic.symbolic import (
     ApplicabilityError,
     ValidationError,
 )
-from src.arc_symbolic.symbolic.primitives import build_registry
+from src.primitives import build_registry
 
 
 T = SymbolicType
@@ -279,7 +279,7 @@ def test_production_registry_is_independent():
     assert first is not second
     assert first.names == second.names
 
-    from src.arc_symbolic.symbolic import Primitive
+    from src.symbolic import Primitive
 
     first.register(
         Primitive("constant", (), T.INTEGER, lambda: 1)
@@ -290,7 +290,7 @@ def test_production_registry_is_independent():
 
 
 def test_all_primitive_families_registered(registry):
-    from src.arc_symbolic.symbolic.primitives import (
+    from src.primitives import (
         ENTITY_PRIMITIVES,
         ATTRIBUTE_PRIMITIVES,
         SPATIAL_PRIMITIVES,

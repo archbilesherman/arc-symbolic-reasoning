@@ -3,9 +3,9 @@ from dataclasses import FrozenInstanceError
 import numpy as np
 import pytest
 
-from src.arc_symbolic.objects import extract_objects
-from src.arc_symbolic.symbolic.types import SymbolicType
-from src.arc_symbolic.symbolic.context import (
+from src.objects import extract_objects
+from src.symbolic.types import SymbolicType
+from src.symbolic.context import (
     Binding,
     ExecutionContext,
     ContextError,

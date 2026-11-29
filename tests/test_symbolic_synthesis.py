@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from src.arc_symbolic.symbolic import (
+from src.symbolic import (
     SymbolicType,
     ExecutionContext,
     evaluate,
@@ -12,9 +12,9 @@ from src.arc_symbolic.symbolic import (
     ApplicabilityError,
 )
 
-from src.arc_symbolic.symbolic.primitives import build_registry
+from src.primitives import build_registry
 
-from src.arc_symbolic.symbolic.synthesis_grammar import (
+from src.symbolic.synthesis_grammar import (
     base_region_expressions,
     region_expressions,
     expression_size,
@@ -23,7 +23,7 @@ from src.arc_symbolic.symbolic.synthesis_grammar import (
     bounded_expressions,
 )
 
-from src.arc_symbolic.symbolic.synthesis import (
+from src.symbolic.synthesis import (
     SynthesisConfig,
     SymbolicSynthesizer,
     synthesize,
@@ -426,7 +426,7 @@ def test_applicability_failures_do_not_abort_search(registry):
 
 
 def test_implementation_errors_are_not_silenced(monkeypatch):
-    from src.arc_symbolic.symbolic import Primitive, Call
+    from src.symbolic import Primitive, Call
 
     engine = SymbolicSynthesizer([
         demonstration([[1]], [[1]]),

@@ -3,11 +3,11 @@ from dataclasses import FrozenInstanceError
 import numpy as np
 import pytest
 
-from src.arc_symbolic.symbolic.types import (
+from src.symbolic.types import (
     SymbolicType,
     SymbolicValueError,
 )
-from src.arc_symbolic.symbolic.expressions import (
+from src.symbolic.expressions import (
     Literal,
     Variable,
     Call,

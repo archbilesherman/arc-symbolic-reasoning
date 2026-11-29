@@ -1,12 +1,12 @@
 import numpy as np
 import pytest
 
-from src.arc_symbolic.objects import ARCObject, extract_objects
-from src.arc_symbolic.multicolor import (
+from src.objects import ARCObject, extract_objects
+from src.multicolor import (
     MultiColorObject,
     extract_multicolor_objects,
 )
-from src.arc_symbolic.symbolic.types import (
+from src.symbolic.types import (
     SymbolicType,
     SymbolicValueError,
     is_compatible,

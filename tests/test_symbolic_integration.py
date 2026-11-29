@@ -3,27 +3,27 @@
 import numpy as np
 import pytest
 
-from src.arc_symbolic.hypotheses import make_hypothesis
-from src.arc_symbolic.solver import (
+from src.hypotheses import make_hypothesis
+from src.solver import (
     compute_version_space,
     solve_task,
     predict_two,
     valid_arc_prediction,
 )
-from src.arc_symbolic.evaluate import (
+from src.evaluate import (
     CONFIGURATIONS,
     evaluate_arc,
 )
-from src.arc_symbolic.symbolic import (
+from src.symbolic import (
     SymbolicType,
     Variable,
     Call,
     integer,
     ValidationError,
 )
-from src.arc_symbolic.symbolic.program import SymbolicProgram
-from src.arc_symbolic.symbolic.synthesis import SynthesisResult
-from src.arc_symbolic.symbolic.synthesis_grammar import expression_size
+from src.symbolic.program import SymbolicProgram
+from src.symbolic.synthesis import SynthesisResult
+from src.symbolic.synthesis_grammar import expression_size
 
 
 T = SymbolicType
@@ -170,111 +170,19 @@ def test_symbolic_hypothesis_construction():
         [[2], [1]],
     )
 
-
-# Experimental configurations
-
-def test_v6_full_preserves_v5_settings():
-    legacy = CONFIGURATIONS["v5_full"]
-    combined = CONFIGURATIONS["v6_full"]
-
-    assert all(
-        combined[key] == value
-        for key, value in legacy.items()
-    )
-
-    assert combined["enable_symbolic_synthesis"] is True
-
-
 def test_symbolic_only_configuration():
-    settings = CONFIGURATIONS["v6_symbolic"]
-
-    assert settings["enable_legacy"] is False
-    assert settings["enable_symbolic_synthesis"] is True
-
-
-# Legacy compatibility
-
-def test_legacy_default_behavior(geometry_task):
-    default = solve_task(geometry_task)
-
-    explicit = solve_task(
-        geometry_task,
-        enable_legacy=True,
-        enable_symbolic_synthesis=False,
-    )
-
-    assert default == explicit
-
-
-def test_existing_survivors_do_not_trigger_synthesis(
-    geometry_task,
-    monkeypatch,
-):
-    def unexpected_synthesis(*args, **kwargs):
-        raise AssertionError(
-            "Synthesis should not run when legacy hypotheses survive"
-        )
-
-    monkeypatch.setattr(
-        "src.arc_symbolic.symbolic.synthesis.synthesize",
-        unexpected_synthesis,
-    )
-
-    legacy_predictions, legacy_survivors, _ = solve_task(
-        geometry_task,
-        **CONFIGURATIONS["v5_full"],
-    )
-
-    predictions, survivors, history = solve_task(
-        geometry_task,
-        **CONFIGURATIONS["v6_full"],
-    )
-
-    assert predictions == legacy_predictions
-    assert survivors == legacy_survivors
-    assert survivors
-
-    assert all(
-        not stage["symbolic_synthesis_triggered"]
-        for stage in history
-    )
-
+    assert CONFIGURATIONS["v6_symbolic"] == {
+        "max_symbolic_candidates": 800,
+        "max_symbolic_survivors": 32,
+    }
 
 # Symbolic reasoning integration
 
-def test_symbolic_only_skips_legacy_generation(
+def test_symbolic_synthesis_uses_all_observed_examples(
     completion_task,
     monkeypatch,
 ):
-    def unexpected_generation(*args, **kwargs):
-        raise AssertionError(
-            "Legacy generation should be disabled"
-        )
-
-    monkeypatch.setattr(
-        "src.arc_symbolic.solver.generate_hypotheses",
-        unexpected_generation,
-    )
-
-    survivors, history = compute_version_space(
-        completion_task,
-        **CONFIGURATIONS["v6_symbolic"],
-    )
-
-    assert survivors
-    assert history[0]["initial_candidates"] == 0
-
-    assert all(
-        hypothesis.representation == "symbolic"
-        for hypothesis in survivors
-    )
-
-
-def test_symbolic_recovery_uses_all_observed_examples(
-    completion_task,
-    monkeypatch,
-):
-    from src.arc_symbolic.symbolic.synthesis import synthesize
+    from src.symbolic.synthesis import synthesize
 
     observations = []
 
@@ -283,25 +191,20 @@ def test_symbolic_recovery_uses_all_observed_examples(
         return synthesize(examples, **kwargs)
 
     monkeypatch.setattr(
-        "src.arc_symbolic.symbolic.synthesis.synthesize",
+        "src.solver.synthesize",
         tracked_synthesis,
     )
 
     survivors, history = compute_version_space(
         completion_task,
-        include_objects=False,
-        include_relations=False,
-        include_motion=False,
-        enable_symbolic_synthesis=True,
+        **CONFIGURATIONS["v6_symbolic"],
     )
 
     assert len(observations) == 1
     assert observations[0] == completion_task["train"]
     assert survivors
-
-    assert not history[0]["symbolic_synthesis_triggered"]
-    assert history[-1]["symbolic_synthesis_triggered"]
-    assert history[-1]["version_space_recovered"]
+    assert len(history) == 1
+    assert history[0]["symbolic_synthesis_triggered"]
 
     for hypothesis in survivors:
         for example in completion_task["train"]:
@@ -367,7 +270,7 @@ def test_symbolic_search_failure_preserves_fallback(
         )
 
     monkeypatch.setattr(
-        "src.arc_symbolic.symbolic.synthesis.synthesize",
+        "src.solver.synthesize",
         unsuccessful_synthesis,
     )
 
@@ -443,21 +346,6 @@ def test_symbolic_evaluation_report(completion_task):
     )
 
     assert task["symbolic_survivors"] > 0
-
-
-def test_legacy_evaluation_has_no_symbolic_searches(geometry_task):
-    report = evaluate_arc(
-        {"geometry": geometry_task},
-        {"geometry": [[[6, 5, 4]]]},
-        configuration="v5_full",
-    )
-
-    summary = report["summary"]
-
-    assert summary["symbolic_searches_total"] == 0
-    assert summary["symbolic_candidates_tested_total"] == 0
-    assert summary["tasks_with_symbolic_survivors"] == 0
-
 
 @pytest.mark.parametrize("workers", [0, -1, 1.5, True])
 def test_invalid_worker_count(geometry_task, workers):

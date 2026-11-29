@@ -2,10 +2,10 @@
 
 import numpy as np
 
-from ...pixels import GEOMETRIC_OPS, PixelOperator
+from ..pixels import GEOMETRIC_OPS, PixelOperator
 
-from ..registry import Primitive, PrimitiveApplicabilityError
-from ..types import SymbolicType
+from ..symbolic.registry import Primitive, PrimitiveApplicabilityError
+from ..symbolic.types import SymbolicType
 
 from .spatial import (
     region_in_grid,

@@ -1,6 +1,6 @@
 import pytest
 
-from src.arc_symbolic.symbolic import (
+from src.symbolic import (
     SymbolicType,
     Binding,
     ExecutionContext,
@@ -13,7 +13,7 @@ from src.arc_symbolic.symbolic import (
     ApplicabilityError,
     ValidationError,
 )
-from src.arc_symbolic.symbolic.primitives import build_registry
+from src.primitives import build_registry
 
 
 T = SymbolicType

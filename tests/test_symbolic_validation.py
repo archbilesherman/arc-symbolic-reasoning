@@ -1,6 +1,6 @@
 import pytest
 
-from src.arc_symbolic.symbolic import (
+from src.symbolic import (
     SymbolicType,
     Primitive,
     PrimitiveRegistry,

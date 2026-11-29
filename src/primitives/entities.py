@@ -2,11 +2,11 @@
 
 import numpy as np
 
-from ...objects import extract_objects
-from ...multicolor import extract_multicolor_objects
+from ..objects import extract_objects
+from ..multicolor import extract_multicolor_objects
 
-from ..registry import Primitive, PrimitiveApplicabilityError
-from ..types import SymbolicType
+from ..symbolic.registry import Primitive, PrimitiveApplicabilityError
+from ..symbolic.types import SymbolicType
 
 
 T = SymbolicType

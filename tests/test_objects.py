@@ -1,6 +1,6 @@
 import numpy as np
 
-from src.arc_symbolic.objects import extract_objects
+from src.objects import extract_objects
 
 
 def test_four_vs_eight_connectivity():

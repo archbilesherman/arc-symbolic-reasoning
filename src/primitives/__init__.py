@@ -1,6 +1,6 @@
 """Reusable primitive library for symbolic ARC expressions."""
 
-from ..registry import PrimitiveRegistry
+from ..symbolic.registry import PrimitiveRegistry
 
 from .entities import ENTITY_PRIMITIVES
 from .attributes import ATTRIBUTE_PRIMITIVES

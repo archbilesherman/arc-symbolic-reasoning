@@ -13,7 +13,7 @@ from .types import SymbolicType, normalize_value
 from .expressions import Expression, Call, position, vector
 from .context import ExecutionContext
 from .interpreter import evaluate, ApplicabilityError
-from .primitives import build_registry
+from ..primitives import build_registry
 
 from .synthesis_grammar import (
     GRID,

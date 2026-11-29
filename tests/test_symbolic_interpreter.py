@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-from src.arc_symbolic.objects import extract_objects
-from src.arc_symbolic.multicolor import extract_multicolor_objects
-from src.arc_symbolic.symbolic import (
+from src.objects import extract_objects
+from src.multicolor import extract_multicolor_objects
+from src.symbolic import (
     SymbolicType,
     Primitive,
     PrimitiveRegistry,

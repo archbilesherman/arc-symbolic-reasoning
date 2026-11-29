@@ -2,8 +2,8 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from src.arc_symbolic.objects import ARCObject
-from src.arc_symbolic.symbolic import (
+from src.objects import ARCObject
+from src.symbolic import (
     SymbolicType,
     SymbolicValueError,
     ExecutionContext,
@@ -28,7 +28,7 @@ from src.arc_symbolic.symbolic import (
     ValidationError,
     ApplicabilityError,
 )
-from src.arc_symbolic.symbolic.primitives import build_registry
+from src.primitives import build_registry
 
 
 T = SymbolicType

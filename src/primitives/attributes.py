@@ -1,10 +1,10 @@
 """Symbolic attribute access for grids, cells, and represented objects."""
 
-from ...objects import ARCObject
-from ...multicolor import MultiColorObject
+from ..objects import ARCObject
+from ..multicolor import MultiColorObject
 
-from ..registry import Primitive
-from ..types import SymbolicType
+from ..symbolic.registry import Primitive
+from ..symbolic.types import SymbolicType
 
 
 T = SymbolicType

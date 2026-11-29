@@ -4,8 +4,8 @@ import operator
 
 import numpy as np
 
-from ..registry import Primitive
-from ..types import SymbolicType
+from ..symbolic.registry import Primitive
+from ..symbolic.types import SymbolicType
 
 
 T = SymbolicType

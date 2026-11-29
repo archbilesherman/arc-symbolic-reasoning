@@ -1,8 +1,8 @@
 import pytest
 
-from src.arc_symbolic.objects import ARCObject
-from src.arc_symbolic.multicolor import MultiColorObject
-from src.arc_symbolic.symbolic import (
+from src.objects import ARCObject
+from src.multicolor import MultiColorObject
+from src.symbolic import (
     SymbolicType,
     ExecutionContext,
     Variable,
@@ -12,7 +12,7 @@ from src.arc_symbolic.symbolic import (
     evaluate,
     ValidationError,
 )
-from src.arc_symbolic.symbolic.primitives import build_registry
+from src.primitives import build_registry
 
 
 T = SymbolicType
