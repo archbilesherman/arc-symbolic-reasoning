@@ -17,6 +17,17 @@ CONFIGURATIONS = {
     "v6_symbolic": {
         "max_symbolic_candidates": 800,
         "max_symbolic_survivors": 32,
+        "enable_extensions": False,
+    },
+    "v6_extended_800": {
+        "max_symbolic_candidates": 800,
+        "max_symbolic_survivors": 32,
+        "enable_extensions": True,
+    },
+    "v6_extended": {
+        "max_symbolic_candidates": 1600,
+        "max_symbolic_survivors": 64,
+        "enable_extensions": True,
     },
 }
 

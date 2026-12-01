@@ -12,12 +12,14 @@ def compute_version_space(
     *,
     max_symbolic_candidates=800,
     max_symbolic_survivors=32,
+    enable_extensions=True,
 ):
     result = synthesize(
         task["train"],
         config=SynthesisConfig(
             max_candidates=max_symbolic_candidates,
             max_survivors=max_symbolic_survivors,
+            enable_extensions=enable_extensions,
         ),
     )
 
@@ -93,11 +95,13 @@ def solve_task(
     *,
     max_symbolic_candidates=800,
     max_symbolic_survivors=32,
+    enable_extensions=True,
 ):
     survivors, history = compute_version_space(
         task,
         max_symbolic_candidates=max_symbolic_candidates,
         max_symbolic_survivors=max_symbolic_survivors,
+        enable_extensions=enable_extensions,
     )
 
     answers = [

@@ -14,6 +14,7 @@ from .expressions import Expression, Call, position, vector
 from .context import ExecutionContext
 from .interpreter import evaluate, ApplicabilityError
 from ..primitives import build_registry
+from .extended_grammar import extended_regions, composition_candidates
 
 from .synthesis_grammar import (
     GRID,
@@ -54,9 +55,21 @@ class SynthesisConfig:
     max_motion_anchors: int = 20
     max_equivalent_motion_regions: int = 2
 
+    enable_extensions: bool = True
+    max_extended_regions: int = 64
+    max_relational_objects: int = 16
+    max_composition_prefix_trials: int = 48
+    max_composition_prefixes: int = 10
+    max_composition_trials: int = 320
+
     def __post_init__(self):
         for field in fields(self):
             value = getattr(self, field.name)
+
+            if field.name == "enable_extensions":
+                if type(value) is not bool:
+                    raise ValueError("enable_extensions must be Boolean")
+                continue
 
             if type(value) is not int or value < 1:
                 raise ValueError(
@@ -285,6 +298,12 @@ class SymbolicSynthesizer:
 
         self.regions = self._entries(regions, T.REGION)
 
+        new_regions = (
+            extended_regions(self)
+            if self.config.enable_extensions
+            else ()
+        )
+
         region_colors = (
             call("unique_region_color", GRID, region)
             for region in base_regions[:20]
@@ -339,6 +358,20 @@ class SymbolicSynthesizer:
         )
 
         self.grid_entries = self._entries(grids, T.GRID)
+
+        if self.config.enable_extensions:
+            self.regions += new_regions
+            extra_grids = self._bounded(
+                (
+                    call(op, GRID, region)
+                    for region, values in new_regions
+                    if all(values)
+                    for op in ("crop_selected_region", "crop_region")
+                    if call(op, GRID, region) not in grids
+                ),
+                12,
+            )
+            self.grid_entries += self._entries(extra_grids, T.GRID)
 
     def _valid_region(self, values):
         return all(
@@ -868,7 +901,7 @@ class SymbolicSynthesizer:
     # Exact hypothesis verification
 
     def _candidate_stream(self):
-        return _round_robin(
+        streams = (
             self._geometry_candidates(),
             self._crop_candidates(),
             self._region_edit_candidates(),
@@ -877,6 +910,11 @@ class SymbolicSynthesizer:
             self._expansion_candidates(),
             self._motion_candidates(),
         )
+
+        if self.config.enable_extensions:
+            streams += (composition_candidates(self),)
+
+        return _round_robin(*streams)
 
     def _consistent(self, expression):
         for context, target in zip(self.contexts, self.targets):

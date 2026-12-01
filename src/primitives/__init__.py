@@ -10,6 +10,7 @@ from .logic import LOGIC_PRIMITIVES
 from .collections import COLLECTION_PRIMITIVES
 from .colors import COLOR_PRIMITIVES
 from .transformations import TRANSFORMATION_PRIMITIVES
+from .spatial_extensions import EXTENSION_PRIMITIVES
 
 def build_registry() -> PrimitiveRegistry:
     """Construct an independent registry of available ARC primitives."""
@@ -22,6 +23,7 @@ def build_registry() -> PrimitiveRegistry:
         *COLLECTION_PRIMITIVES,
         *COLOR_PRIMITIVES,
         *TRANSFORMATION_PRIMITIVES,
+        *EXTENSION_PRIMITIVES,
     ))
 
 

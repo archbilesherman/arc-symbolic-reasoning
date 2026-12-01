@@ -174,6 +174,13 @@ def test_symbolic_only_configuration():
     assert CONFIGURATIONS["v6_symbolic"] == {
         "max_symbolic_candidates": 800,
         "max_symbolic_survivors": 32,
+        "enable_extensions": False,
+    }
+
+    assert CONFIGURATIONS["v6_extended"] == {
+        "max_symbolic_candidates": 1600,
+        "max_symbolic_survivors": 64,
+        "enable_extensions": True,
     }
 
 # Symbolic reasoning integration
