@@ -282,10 +282,21 @@ def diagnose_task(task_id, task, configuration):
         max_candidates=settings["max_symbolic_candidates"],
         max_survivors=settings["max_symbolic_survivors"],
         enable_extensions=settings["enable_extensions"],
+        enable_concepts=settings.get(
+            "enable_concepts",
+            False,
+        ),
+        enable_generalization=settings.get(
+            "enable_generalization",
+            False,
+        ),
     )
 
     examples = task["train"]
-    registry = build_registry()
+
+    registry = build_registry(
+        enable_concepts=config.enable_concepts,
+    )
 
     contexts = [
         ExecutionContext.from_grid(example["input"])

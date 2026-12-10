@@ -14,7 +14,14 @@ from .expressions import Expression, Call, position, vector
 from .context import ExecutionContext
 from .interpreter import evaluate, ApplicabilityError
 from ..primitives import build_registry
-from .extended_grammar import extended_regions, composition_candidates
+from .extended_grammar import (
+    extended_regions,
+    composition_candidates,
+    extend_concept_pools,
+    concept_position_candidates,
+)
+
+from .generalization import generalized_candidate_stream
 
 from .synthesis_grammar import (
     GRID,
@@ -62,13 +69,33 @@ class SynthesisConfig:
     max_composition_prefixes: int = 10
     max_composition_trials: int = 320
 
+    # V6c primitive vocabulary.
+    enable_concepts: bool = False
+
+    # Generalized symbolic construction.
+    enable_generalization: bool = False
+
+    max_generalization_pool_trials: int = 256
+    max_generalized_compositions: int = 128
+    max_generalized_substitutions: int = 128
+    max_generalization_seeds: int = 64
+
     def __post_init__(self):
+        boolean_fields = {
+            "enable_extensions",
+            "enable_concepts",
+            "enable_generalization",
+        }
+
         for field in fields(self):
             value = getattr(self, field.name)
 
-            if field.name == "enable_extensions":
+            if field.name in boolean_fields:
                 if type(value) is not bool:
-                    raise ValueError("enable_extensions must be Boolean")
+                    raise ValueError(
+                        f"{field.name} must be Boolean"
+                    )
+
                 continue
 
             if type(value) is not int or value < 1:
@@ -901,6 +928,13 @@ class SymbolicSynthesizer:
     # Exact hypothesis verification
 
     def _candidate_stream(self):
+        if self.config.enable_concepts:
+            self.registry = build_registry(
+                enable_concepts=True,
+            )
+
+            extend_concept_pools(self)
+
         streams = (
             self._geometry_candidates(),
             self._crop_candidates(),
@@ -912,9 +946,24 @@ class SymbolicSynthesizer:
         )
 
         if self.config.enable_extensions:
-            streams += (composition_candidates(self),)
+            streams += (
+                composition_candidates(self),
+            )
 
-        return _round_robin(*streams)
+        if self.config.enable_concepts:
+            streams += (
+                concept_position_candidates(self),
+            )
+
+        base_stream = _round_robin(*streams)
+
+        if self.config.enable_generalization:
+            return generalized_candidate_stream(
+                self,
+                base_stream,
+            )
+
+        return base_stream
 
     def _consistent(self, expression):
         for context, target in zip(self.contexts, self.targets):

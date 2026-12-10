@@ -315,8 +315,112 @@ def composition_candidates(engine):
                                       _recolor_suffixes(engine, prefix, values),
                                       _expand_suffixes(engine, prefix, values),
                                       construction, _region_suffixes(engine, prefix, values)))
-    # No unbounded Cartesian product of intermediate grids or recursive re-synthesis.
-    # Count raw proposals before deduplication, which also bounds generator work.
+    # No unbounded Cartesian product of intermediate grids or recursive re-synthesis
+    # Count raw proposals before deduplication, which also bounds generator work
     for expr in unique_expressions(islice(interleave(*streams), engine.config.max_composition_trials)):
         if expression_size(expr) <= engine.config.max_nodes and expression_depth(expr) <= engine.config.max_depth:
             yield expr
+
+def extend_concept_pools(engine):
+    """Expose V6c concepts without displacing V6b expressions."""
+
+    anchors = tuple(
+        expression
+        for expression, values in engine.regions
+        if all(values) and engine._valid_region(values)
+    )[:12]
+
+    colors = engine._bounded(
+        (
+            call(name, GRID, region)
+            for region in anchors
+            for name in (
+                "most_common_region_color",
+                "least_common_region_color",
+            )
+        ),
+        24,
+    )
+
+    engine.color_entries += engine._entries(
+        colors,
+        T.COLOR,
+    )
+
+    engine.integer_entries += engine._entries(
+        (call("count_distinct_colors", GRID),),
+        T.INTEGER,
+    )
+
+
+def concept_position_candidates(engine):
+    """Expose transformations using newly represented positions."""
+
+    if not engine.same_shape:
+        return
+
+    applicable = tuple(
+        entry
+        for entry in engine.regions
+        if all(entry[1])
+        and engine._valid_region(entry[1])
+    )
+
+    sources = sorted(
+        applicable,
+        key=engine._motion_source_key,
+    )[:6]
+
+    references = applicable[:8]
+
+    def movements():
+        for (source, _), (reference, _) in product(
+            sources,
+            references,
+        ):
+            for anchor in (
+                "region_center",
+                "region_bottom_right",
+            ):
+                displacement = call(
+                    "subtract_positions",
+                    call(anchor, reference),
+                    call("region_top_left", source),
+                )
+
+                for operation in (
+                    "move_region",
+                    "copy_region",
+                    "move_region_overwrite",
+                    "copy_region_overwrite",
+                ):
+                    yield call(
+                        operation,
+                        GRID,
+                        source,
+                        displacement,
+                    )
+
+    def point_edits():
+        for reference, _ in references:
+            for anchor in (
+                "region_center",
+                "region_bottom_right",
+            ):
+                region = call(
+                    "singleton_region",
+                    call(anchor, reference),
+                )
+
+                for color_expression, _ in engine.color_entries[:8]:
+                    yield call(
+                        "fill_region",
+                        GRID,
+                        region,
+                        color_expression,
+                    )
+
+    yield from engine._bounded(
+        interleave(movements(), point_edits()),
+        64,
+    )

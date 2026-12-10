@@ -95,3 +95,48 @@ Additional bounds constrain intermediate expression pools and motion-related sea
 The expression tree representation provides a foundation for future hypothesis revision through changes to individual parameters, predicates, primitive calls, and subtrees.
 
 Structural revision is not yet implemented in the consolidated symbolic solver.
+
+## V6c: Concept Expansion and Generalized Synthesis
+
+V6c separates symbolic expressiveness from the mechanisms used
+to construct hypotheses.
+
+Five additional primitives represent distinct color counts,
+regional color frequencies, and relative spatial positions.
+
+Generalized synthesis introduces two complementary mechanisms:
+
+- Type-directed composition constructs expressions from
+  compatible primitive signatures and intermediate expressions.
+- Structural generalization replaces individual subexpressions
+  with type-compatible alternatives while preserving the
+  surrounding expression tree.
+
+Computed alternatives that reproduce observed literal values
+are prioritized during literal abstraction. Alternative
+explanations are retained independently rather than collapsed
+solely because their observed values are identical.
+
+All complete hypotheses remain subject to exact consistency
+verification across observed demonstrations.
+
+### Experimental Configurations
+
+| Configuration | New concepts | Generalized synthesis |
+|---|---|---|
+| v6_extended_800 | No | No |
+| v6_concepts_800 | Yes | No |
+| v6_generalized_800 | No | Yes |
+| v6_combined_800 | Yes | Yes |
+
+All configurations use a maximum of 800 evaluated candidates
+and 32 surviving hypotheses.
+
+Intermediate composition has independent search bounds, and
+its evaluation cost is recorded separately from complete
+hypothesis evaluation.
+
+Structural generalization is a foundation for persistent,
+failure-guided hypothesis revision. It does not yet maintain
+knowledge acquired from rejected hypotheses across successive
+demonstrations.

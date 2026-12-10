@@ -31,6 +31,25 @@ CONFIGURATIONS = {
     },
 }
 
+CONFIGURATIONS.update({
+    "v6_concepts_800": {
+        **CONFIGURATIONS["v6_extended_800"],
+        "enable_concepts": True,
+        "enable_generalization": False,
+    },
+
+    "v6_generalized_800": {
+        **CONFIGURATIONS["v6_extended_800"],
+        "enable_concepts": False,
+        "enable_generalization": True,
+    },
+
+    "v6_combined_800": {
+        **CONFIGURATIONS["v6_extended_800"],
+        "enable_concepts": True,
+        "enable_generalization": True,
+    },
+})
 
 def load_json(path: Path) -> dict:
     with path.open(encoding="utf-8") as file:

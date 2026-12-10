@@ -11,9 +11,14 @@ from .collections import COLLECTION_PRIMITIVES
 from .colors import COLOR_PRIMITIVES
 from .transformations import TRANSFORMATION_PRIMITIVES
 from .spatial_extensions import EXTENSION_PRIMITIVES
+from .concept_extensions import CONCEPT_PRIMITIVES
 
-def build_registry() -> PrimitiveRegistry:
-    """Construct an independent registry of available ARC primitives."""
+def build_registry(
+    *,
+    enable_concepts: bool = False,
+) -> PrimitiveRegistry:
+    """Construct an independent registry of ARC primitives."""
+
     return PrimitiveRegistry((
         *ENTITY_PRIMITIVES,
         *ATTRIBUTE_PRIMITIVES,
@@ -24,6 +29,7 @@ def build_registry() -> PrimitiveRegistry:
         *COLOR_PRIMITIVES,
         *TRANSFORMATION_PRIMITIVES,
         *EXTENSION_PRIMITIVES,
+        *(CONCEPT_PRIMITIVES if enable_concepts else ()),
     ))
 
 

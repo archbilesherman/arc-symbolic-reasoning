@@ -15,8 +15,8 @@ from .validation import validate_expression
 
 @lru_cache(maxsize=1)
 def _execution_registry():
-    """Reuse the production registry within each process."""
-    return build_registry()
+    """Reuse the complete execution registry within each process."""
+    return build_registry(enable_concepts=True)
 
 
 @dataclass(frozen=True, slots=True)
