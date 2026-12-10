@@ -274,11 +274,13 @@ def generalize_expression(
     max_trials=48,
     max_nodes=64,
     max_depth=16,
+    location_key=None,
+    replacement_key=None,
 ):
-    """Produce bounded, type-preserving single-subtree revisions.
+    """Produce bounded, type-preserving subtree revisions.
 
-    This function proposes alternatives. It does not decide whether
-    they explain the task's demonstrations.
+    Optional ranking functions allow evidence-guided ordering
+    without changing the underlying modification operators.
     """
 
     locations = [
@@ -288,16 +290,18 @@ def generalize_expression(
         if not isinstance(original, Variable)
     ]
 
-    # Prefer concrete parameters, then internal computations,
-    # and finally replacement of the outermost operation.
-    locations.sort(
-        key=lambda entry: (
-            not isinstance(entry[1], Literal),
-            not bool(entry[0]),
-            len(entry[0]),
-            entry[0],
+    if location_key is None:
+        locations.sort(
+            key=lambda entry: (
+                not isinstance(entry[1], Literal),
+                not bool(entry[0]),
+                len(entry[0]),
+                entry[0],
+            )
         )
-    )
+
+    else:
+        locations.sort(key=location_key)
 
     def alternatives_at(path, original, scope):
         symbolic_type = validate_expression(
@@ -316,6 +320,17 @@ def generalize_expression(
             root=not path,
         )
 
+        if replacement_key is not None:
+            options = sorted(
+                options,
+                key=lambda alternative: replacement_key(
+                    path,
+                    original,
+                    symbolic_type,
+                    alternative,
+                ),
+            )
+
         for alternative in options:
             if alternative != original:
                 yield replace_subexpression(
@@ -330,6 +345,7 @@ def generalize_expression(
     ))
 
     seen = {expression}
+
     trials = 0
     produced = 0
 

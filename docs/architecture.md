@@ -59,3 +59,66 @@ Architectural consolidation preserved the measured symbolic search workload and 
 The synthesis engine searches a bounded, predefined grammar rather than the entire space of valid symbolic expressions.
 
 Synthesis currently operates over all observed demonstrations simultaneously. Persistent symbolic hypothesis revision, counterexample-driven structural refinement, and expanded representational capacity remain research objectives.
+
+## V7: Persistent Failure-Guided Reasoning
+
+V7 retains the V6c symbolic language and primitive vocabulary,
+but replaces one-shot synthesis with an optional sequential
+reasoning process.
+
+### Reasoning Components
+
+| Component | Responsibility |
+|---|---|
+| `failure_evidence.py` | Characterize execution and prediction failures |
+| `revision_memory.py` | Retain useful unsuccessful hypotheses and their evidence |
+| `revision.py` | Construct evidence-guided structural modifications |
+| `sequential.py` | Coordinate sequential observation, verification, revision, and search budgets |
+
+### Reasoning Cycle
+
+1. Observe the next input-output demonstration.
+2. Reevaluate surviving hypotheses.
+3. Remove contradicted hypotheses from the active version space.
+4. Preserve useful failed hypotheses in revision memory.
+5. Generate ordinary and revised candidate hypotheses.
+6. Verify candidates against every observed demonstration.
+7. Update the active version space and failure memory.
+
+The active version space contains only exactly consistent
+hypotheses. Revision memory contains unsuccessful hypotheses
+that may provide useful information for subsequent reasoning.
+
+### Failure Evidence
+
+V7 distinguishes output shape mismatches, pixel discrepancies,
+and primitive applicability failures. This information provides
+heuristic guidance for prioritizing structural modifications.
+
+Failure characterization does not establish the causal source
+of every incorrect prediction. Proposed revisions remain
+subject to exact consistency verification.
+
+### Computational Bounds
+
+All complete candidate proposals share one task-level budget.
+Unused proposal capacity is carried into later demonstrations.
+
+Intermediate expression evaluations, retained-hypothesis
+rechecks, memory refresh evaluations, and cached outcomes are
+recorded separately.
+
+Revision memory is bounded and task-local. An evaluation cache
+is shared across V7 controls for computational efficiency,
+but cached failures are not used for revision unless admitted
+to revision memory.
+
+### Experimental Controls
+
+V7 provides sequential, unguided, contradiction-driven,
+partial-refinement, full, and stateless configurations.
+
+These configurations isolate sequential observation, structural
+revision, evidence-guided candidate prioritization, and
+persistent failure memory without introducing additional
+symbolic primitives.

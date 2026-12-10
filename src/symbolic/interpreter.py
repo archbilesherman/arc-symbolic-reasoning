@@ -29,8 +29,6 @@ from .types import (
 from .validation import validate_expression
 
 
-# Execution Exceptions
-
 class ExecutionError(ValueError):
     """Base exception for symbolic execution failures."""
 
@@ -38,13 +36,16 @@ class ExecutionError(ValueError):
 class ApplicabilityError(ExecutionError):
     """A well-typed expression cannot execute on the current input."""
 
+    def __init__(self, message, *, path=None, primitive=None):
+        super().__init__(message)
+
+        self.path = path
+        self.primitive = primitive
+
 
 class PrimitiveResultError(ExecutionError):
-    """A primitive returned a value violating its declared signature.
+    """A primitive returned a value violating its declared signature."""
 
-    This generally indicates an implementation error rather than
-    an ordinary hypothesis applicability failure.
-    """
 
 def _evaluate_collection_query(
     expression: CollectionQuery,
@@ -53,6 +54,7 @@ def _evaluate_collection_query(
     path: str,
 ) -> Any:
     """Evaluate a scoped expression over collection members."""
+
     collection = _evaluate(
         expression.collection,
         context,
@@ -67,11 +69,16 @@ def _evaluate_collection_query(
     ]
 
     if (
-        operation in (QueryOperation.ARGMAX, QueryOperation.ARGMIN)
+        operation in (
+            QueryOperation.ARGMAX,
+            QueryOperation.ARGMIN,
+        )
         and not collection
     ):
         raise ApplicabilityError(
-            f"{path}: cannot rank an empty collection"
+            f"{path}: cannot rank an empty collection",
+            path=path,
+            primitive=operation.value,
         )
 
     evaluated = []
@@ -101,9 +108,14 @@ def _evaluate_collection_query(
 
         return normalize_value(result, collection_type)
 
-    if operation in (QueryOperation.ARGMAX, QueryOperation.ARGMIN):
+    if operation in (
+        QueryOperation.ARGMAX,
+        QueryOperation.ARGMIN,
+    ):
         select_score = (
-            max if operation is QueryOperation.ARGMAX else min
+            max
+            if operation is QueryOperation.ARGMAX
+            else min
         )
 
         best_score = select_score(
@@ -138,7 +150,6 @@ def _evaluate_collection_query(
         f"Unsupported query operation: {operation}"
     )
 
-# Internal Expression Evaluation
 
 def _evaluate(
     expression: Expression,
@@ -148,11 +159,9 @@ def _evaluate(
 ) -> Any:
     """Recursively execute a previously validated expression."""
 
-    # Literal expressions
     if isinstance(expression, Literal):
         return expression.value
 
-    # Variable expressions
     if isinstance(expression, Variable):
         return context.resolve(
             expression.name,
@@ -166,8 +175,7 @@ def _evaluate(
             registry,
             path,
         )
-    
-    # Primitive call expressions
+
     if isinstance(expression, Call):
         primitive = registry.get(expression.name)
 
@@ -184,13 +192,14 @@ def _evaluate(
         )
 
         try:
-            result = primitive.implementation(
-                *arguments
-            )
+            result = primitive.implementation(*arguments)
+
         except PrimitiveApplicabilityError as exc:
             raise ApplicabilityError(
                 f"{path}: primitive {primitive.name!r} "
-                f"is not applicable: {exc}"
+                f"is not applicable: {exc}",
+                path=path,
+                primitive=primitive.name,
             ) from exc
 
         try:
@@ -198,6 +207,7 @@ def _evaluate(
                 result,
                 primitive.return_type,
             )
+
         except SymbolicValueError as exc:
             raise PrimitiveResultError(
                 f"{path}: primitive {primitive.name!r} "
@@ -206,12 +216,9 @@ def _evaluate(
             ) from exc
 
     raise TypeError(
-        f"Unsupported expression type: "
-        f"{type(expression).__name__}"
+        f"Unsupported expression type: {type(expression).__name__}"
     )
 
-
-# Public Interpreter Interface
 
 def evaluate(
     expression: Expression,
@@ -220,17 +227,7 @@ def evaluate(
     *,
     expected_type: SymbolicType | None = None,
 ) -> Any:
-    """Validate and execute a symbolic expression.
-
-    Evaluation uses eager argument semantics. Every child expression
-    is evaluated before its enclosing primitive is executed.
-
-    Static validation occurs before any registered primitive is
-    executed.
-
-    Expected applicability failures are reported separately from
-    primitive implementation errors.
-    """
+    """Validate and execute a symbolic expression."""
 
     if not isinstance(context, ExecutionContext):
         raise TypeError(

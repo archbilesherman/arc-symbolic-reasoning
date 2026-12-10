@@ -965,6 +965,17 @@ class SymbolicSynthesizer:
 
         return base_stream
 
+    def prepare_candidates(self):
+        """Initialize task-local pools and expose candidate generation."""
+
+        self.intermediate_cache.clear()
+        self.intermediate_evaluations = 0
+        self.example_evaluations = 0
+
+        self._build_pools()
+
+        return self._candidate_stream()
+
     def _consistent(self, expression):
         for context, target in zip(self.contexts, self.targets):
             self.example_evaluations += 1
@@ -990,19 +1001,13 @@ class SymbolicSynthesizer:
         candidate_trace: list[tuple[Expression, bool]] | None = None,
     ) -> SynthesisResult:
         """Generate and verify bounded symbolic hypotheses."""
-        self.intermediate_cache.clear()
-        self.intermediate_evaluations = 0
-        self.example_evaluations = 0
-
-        self._build_pools()
+        candidate_stream = self.prepare_candidates()
 
         survivors = []
         candidates_tested = 0
         stop_reason = "grammar_exhausted"
 
-        for expression in unique_expressions(
-            self._candidate_stream()
-        ):
+        for expression in unique_expressions(candidate_stream):
             if (
                 expression_size(expression) > self.config.max_nodes
                 or expression_depth(expression) > self.config.max_depth

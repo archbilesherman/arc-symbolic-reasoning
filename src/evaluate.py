@@ -51,6 +51,209 @@ CONFIGURATIONS.update({
     },
 })
 
+# V7 configurations share the V6c primitive vocabulary.
+# Unguided V6c candidate expansion is disabled in each of
+# these configurations to isolate explicit revision.
+
+_V7_BASE = {
+    **CONFIGURATIONS["v6_concepts_800"],
+    "enable_generalization": False,
+    "persistent_revision_memory": True,
+}
+
+CONFIGURATIONS.update({
+    "v7_sequential_800": {
+        **_V7_BASE,
+        "revision_mode": "sequential",
+    },
+
+    "v7_unguided_800": {
+        **_V7_BASE,
+        "revision_mode": "unguided",
+    },
+
+    "v7_contradiction_800": {
+        **_V7_BASE,
+        "revision_mode": "contradiction",
+    },
+
+    "v7_partial_800": {
+        **_V7_BASE,
+        "revision_mode": "partial",
+    },
+
+    "v7_full_800": {
+        **_V7_BASE,
+        "revision_mode": "full",
+    },
+
+    "v7_stateless_800": {
+        **_V7_BASE,
+        "revision_mode": "full",
+        "persistent_revision_memory": False,
+    },
+})
+
+
+REVISION_COUNTERS = (
+    "newly_contradicted",
+    "ordinary_candidates_tested",
+    "ordinary_successes",
+    "revision_attempts",
+    "revision_successes",
+    "revision_substitution_attempts",
+    "revision_composition_attempts",
+    "revision_sources_used",
+    "revision_preserved_examples",
+    "revision_source_exact_examples",
+    "revision_successful_depth_total",
+    "revision_memory_writes",
+    "revision_memory_evictions",
+    "memory_refresh_evaluations",
+    "survivor_recheck_evaluations",
+    "evaluation_cache_hits",
+)
+
+
+def summarize_revision_history(history):
+    """Aggregate sequential reasoning metrics for one task."""
+
+    metrics = {
+        key: sum(
+            stage.get(key, 0)
+            for stage in history
+        )
+        for key in REVISION_COUNTERS
+    }
+
+    exhausted = [
+        stage
+        for stage in history
+        if stage.get("version_space_exhausted", False)
+    ]
+
+    recoveries = [
+        stage
+        for stage in exhausted
+        if stage.get("version_space_recovered", False)
+    ]
+
+    metrics.update({
+        "version_space_exhaustions": len(exhausted),
+        "version_space_recoveries": len(recoveries),
+
+        "ordinary_recoveries": sum(
+            stage.get("recovery_source") == "ordinary"
+            for stage in recoveries
+        ),
+
+        "revision_recoveries": sum(
+            stage.get("recovery_source") == "revision"
+            for stage in recoveries
+        ),
+
+        "recovery_candidates_total": sum(
+            stage.get("recovery_candidates") or 0
+            for stage in recoveries
+        ),
+
+        "peak_revision_memory": max(
+            (
+                stage.get("revision_memory_size", 0)
+                for stage in history
+            ),
+            default=0,
+        ),
+
+        "final_revision_memory": (
+            history[-1].get("revision_memory_size", 0)
+            if history
+            else 0
+        ),
+    })
+
+    return metrics
+
+
+def summarize_revision_records(records):
+    """Aggregate revision outcomes across evaluated tasks."""
+
+    if not records:
+        return {}
+
+    metrics = tuple(
+        next(iter(records.values()))["revision_metrics"]
+    )
+
+    totals = {
+        key: sum(
+            record["revision_metrics"][key]
+            for record in records.values()
+        )
+        for key in metrics
+        if key not in (
+            "peak_revision_memory",
+            "final_revision_memory",
+        )
+    }
+
+    def rate(numerator, denominator):
+        return numerator / denominator if denominator else None
+
+    return {
+        **totals,
+
+        "tasks_with_revision_success": sum(
+            record["revision_metrics"]["revision_successes"] > 0
+            for record in records.values()
+        ),
+
+        "tasks_with_version_space_exhaustion": sum(
+            record["revision_metrics"]["version_space_exhaustions"] > 0
+            for record in records.values()
+        ),
+
+        "tasks_with_revision_recovery": sum(
+            record["revision_metrics"]["revision_recoveries"] > 0
+            for record in records.values()
+        ),
+
+        "revision_success_rate": rate(
+            totals["revision_successes"],
+            totals["revision_attempts"],
+        ),
+
+        "version_space_recovery_rate": rate(
+            totals["version_space_recoveries"],
+            totals["version_space_exhaustions"],
+        ),
+
+        "revision_recovery_rate": rate(
+            totals["revision_recoveries"],
+            totals["version_space_exhaustions"],
+        ),
+
+        "evidence_preservation_rate": rate(
+            totals["revision_preserved_examples"],
+            totals["revision_source_exact_examples"],
+        ),
+
+        "mean_successful_revision_depth": rate(
+            totals["revision_successful_depth_total"],
+            totals["revision_successes"],
+        ),
+
+        "mean_candidates_to_recovery": rate(
+            totals["recovery_candidates_total"],
+            totals["version_space_recoveries"],
+        ),
+
+        "peak_revision_memory": max(
+            record["revision_metrics"]["peak_revision_memory"]
+            for record in records.values()
+        ),
+    }
+
 def load_json(path: Path) -> dict:
     with path.open(encoding="utf-8") as file:
         return json.load(file)
@@ -236,6 +439,22 @@ def evaluate_arc(
         for record in records.values()
     )
 
+    revision_summary = {}
+
+    if settings.get("revision_mode") is not None:
+        for record in records.values():
+            record["revision_metrics"] = (
+                summarize_revision_history(
+                    record["version_space_history"]
+                )
+            )
+
+        revision_summary = {
+            "revision_metrics": summarize_revision_records(
+                records
+            ),
+        }
+
     return {
         "metadata": {
             "created_utc": datetime.now(timezone.utc).isoformat(
@@ -249,50 +468,82 @@ def evaluate_arc(
             ),
             "workers": workers,
         },
+
         "summary": {
             "tasks": tasks_count,
             "test_items": total_items,
             "tasks_solved": solved_tasks,
             "task_accuracy": solved_tasks / tasks_count,
+
             "items_solved": solved_items,
             "item_accuracy": (
                 solved_items / total_items if total_items else 0.0
             ),
+
             "attempt_1_correct_items": attempt_1_items,
             "attempt_2_correct_items": attempt_2_items,
+
             "tasks_with_consistent_hypothesis": covered_tasks,
             "coverage_rate": covered_tasks / tasks_count,
+
             "tasks_with_empty_version_space": (
                 tasks_count - covered_tasks
             ),
+
             "solved_by_fallback": fallback_solved_tasks,
+
             "unsolved_despite_consistent_hypothesis": (
-                covered_tasks - (solved_tasks - fallback_solved_tasks)
+                covered_tasks - (
+                    solved_tasks - fallback_solved_tasks
+                )
             ),
+
             "hypothesis_evaluations_total": evaluated_candidates,
+
             "average_hypothesis_evaluations_per_task": (
                 evaluated_candidates / tasks_count
             ),
-            "total_solver_runtime_seconds": round(total_runtime, 3),
-            "wall_runtime_seconds": round(wall_runtime, 3),
-            "average_solver_runtime_seconds": round(
-                total_runtime / tasks_count, 4
+
+            "total_solver_runtime_seconds": round(
+                total_runtime,
+                3,
             ),
-            "symbolic_searches_total": total("symbolic_searches"),
+
+            "wall_runtime_seconds": round(
+                wall_runtime,
+                3,
+            ),
+
+            "average_solver_runtime_seconds": round(
+                total_runtime / tasks_count,
+                4,
+            ),
+
+            "symbolic_searches_total": total(
+                "symbolic_searches"
+            ),
+
             "symbolic_candidates_tested_total": total(
                 "symbolic_candidates_tested"
             ),
+
             "symbolic_example_evaluations_total": total(
                 "symbolic_example_evaluations"
             ),
+
             "symbolic_intermediate_evaluations_total": total(
                 "symbolic_intermediate_evaluations"
             ),
+
             "tasks_with_symbolic_survivors": covered_tasks,
+
             "tasks_solved_with_symbolic_survivors": (
                 solved_tasks - fallback_solved_tasks
             ),
+
+            **revision_summary,
         },
+
         "tasks": records,
     }
 

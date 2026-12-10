@@ -140,3 +140,29 @@ Structural generalization is a foundation for persistent,
 failure-guided hypothesis revision. It does not yet maintain
 knowledge acquired from rejected hypotheses across successive
 demonstrations.
+
+## V7: Structural Hypothesis Revision
+
+V7 does not introduce new symbolic primitives or expression
+types. Instead, it reuses V6c's typed expression trees and
+generalization mechanisms.
+
+Structural substitution replaces an individual expression
+subtree with a type-compatible alternative.
+
+Anchored composition constructs a larger symbolic expression
+around an existing hypothesis, preserving that hypothesis as
+an immediate argument of a new transformation.
+
+Observed failure evidence influences the order in which
+candidate modifications are explored. Applicability failures
+can identify execution locations, while shape and pixel
+discrepancies provide heuristic preferences for relevant
+symbolic types and replacement values.
+
+Every revised expression must remain well-typed and satisfy
+all observed demonstrations before entering the version space.
+
+Revision does not guarantee successful recovery. Its purpose
+is to investigate whether knowledge acquired from failed
+hypotheses can improve subsequent hypothesis construction.
