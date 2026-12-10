@@ -935,7 +935,11 @@ class SymbolicSynthesizer:
 
         return True
 
-    def search(self) -> SynthesisResult:
+    def search(
+        self,
+        *,
+        candidate_trace: list[tuple[Expression, bool]] | None = None,
+    ) -> SynthesisResult:
         """Generate and verify bounded symbolic hypotheses."""
         self.intermediate_cache.clear()
         self.intermediate_evaluations = 0
@@ -958,7 +962,12 @@ class SymbolicSynthesizer:
 
             candidates_tested += 1
 
-            if self._consistent(expression):
+            consistent = self._consistent(expression)
+
+            if candidate_trace is not None:
+                candidate_trace.append((expression, consistent))
+
+            if consistent:
                 survivors.append(expression)
 
             if len(survivors) >= self.config.max_survivors:

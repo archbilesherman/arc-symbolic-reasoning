@@ -547,3 +547,42 @@ def test_search_statistics():
         "candidate_limit",
         "survivor_limit",
     }
+
+def test_candidate_tracing_preserves_search_behavior():
+    examples = [
+        demonstration(
+            [[1, 2]],
+            [[2, 1]],
+        ),
+        demonstration(
+            [[3, 4]],
+            [[4, 3]],
+        ),
+    ]
+
+    config = SynthesisConfig(
+        max_candidates=50,
+        max_survivors=8,
+    )
+
+    baseline = SymbolicSynthesizer(
+        examples,
+        config=config,
+    ).search()
+
+    trace = []
+
+    instrumented = SymbolicSynthesizer(
+        examples,
+        config=config,
+    ).search(candidate_trace=trace)
+
+    assert baseline == instrumented
+
+    assert len(trace) == instrumented.candidates_tested
+
+    assert {
+        expression
+        for expression, consistent in trace
+        if consistent
+    } == set(instrumented.expressions)
