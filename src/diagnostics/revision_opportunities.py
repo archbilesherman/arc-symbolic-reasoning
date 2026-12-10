@@ -6,7 +6,7 @@ import json
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import replace
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter, sleep
 
 import numpy as np
 from tqdm.auto import tqdm
@@ -590,7 +590,16 @@ def save_checkpoint(path, metadata, records):
     with temporary.open("w", encoding="utf-8") as file:
         json.dump(report, file, indent=2)
 
-    temporary.replace(path)
+    # Retry transient file locks on Windows.
+    for attempt in range(15):
+        try:
+            temporary.replace(path)
+            break
+        except PermissionError:
+            if attempt == 14:
+                raise
+
+            sleep(min(0.25 * (2 ** attempt), 2.0))
 
 
 def main():
