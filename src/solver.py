@@ -20,6 +20,7 @@ def compute_version_space(
     revision_mode=None,
     persistent_revision_memory=True,
     revision_first_on_exhaustion=False,
+    constrained_revision=False,
 ):
     config = SynthesisConfig(
         max_candidates=max_symbolic_candidates,
@@ -40,6 +41,7 @@ def compute_version_space(
                 revision_first_on_exhaustion=(
                     revision_first_on_exhaustion
                 ),
+                constrained_revision=constrained_revision,
             ),
         )
 
@@ -136,6 +138,7 @@ def solve_task(
     revision_mode=None,
     persistent_revision_memory=True,
     revision_first_on_exhaustion=False,
+    constrained_revision=False,
 ):
     survivors, history = compute_version_space(
         task,
@@ -149,6 +152,7 @@ def solve_task(
         revision_first_on_exhaustion=(
             revision_first_on_exhaustion
         ),
+        constrained_revision=constrained_revision,
     )
 
     answers = [

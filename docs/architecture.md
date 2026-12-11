@@ -134,3 +134,17 @@ The revision operators, primitive vocabulary, memory capacity, hypothesis rankin
 The `v7_revision_first_800` configuration is derived directly from `v7_partial_800`, allowing the scheduling policy to be evaluated independently of other architectural changes.
 
 Recovery attribution alone does not establish that revision is superior to ordinary synthesis. Evaluation must additionally consider recovery frequency, computational efficiency, final hypothesis coverage, and held-out prediction accuracy.
+
+### V7c: Failure-Constrained Revision
+
+V7c derives necessary conditions for successful structural substitution from observed failure evidence and primitive semantics. 
+
+Applicability constraints eliminate substitutions that cannot resolve localized execution failures. Dimensional constraints eliminate substitutions incompatible with the required output dimensions under the unchanged surrounding operation.
+
+Constraints are evaluated before complete hypothesis execution. All surviving proposals must still satisfy every observed demonstration.
+
+The v7_constrained_800 configuration extends V7a Partial, preserving its primitive vocabulary, memory policy, scheduling, and task-level candidate budget.
+
+Constraint checks and intermediate executions are recorded separately. Equal complete-candidate budgets do not imply equal computational expenditure.
+
+Adaptive resource allocation and persistent constraint memory remain directions for future work.

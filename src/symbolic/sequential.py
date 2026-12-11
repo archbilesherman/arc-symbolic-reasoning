@@ -52,6 +52,8 @@ class RevisionConfig:
 
     revision_first_on_exhaustion: bool = False
 
+    constrained_revision: bool = False
+
     def __post_init__(self):
         if self.mode not in REVISION_MODES:
             raise ValueError(
@@ -66,6 +68,16 @@ class RevisionConfig:
         if type(self.revision_first_on_exhaustion) is not bool:
             raise ValueError(
                 "revision_first_on_exhaustion must be Boolean"
+            )
+
+        if type(self.constrained_revision) is not bool:
+            raise ValueError(
+                "constrained_revision must be Boolean"
+            )
+
+        if self.constrained_revision and self.mode != "partial":
+            raise ValueError(
+                "Constrained revision currently requires partial mode"
             )
 
         for value in (
@@ -329,6 +341,8 @@ def sequential_synthesize(
 
         attempted_sources = set()
 
+        constraint_stats = {}
+
         engine = None
         ordinary_stream = None
         ordinary_exhausted = False
@@ -568,6 +582,8 @@ def sequential_synthesize(
                             max_depth=(
                                 reasoning.max_revision_depth
                             ),
+                            constrained=reasoning.constrained_revision,
+                            constraint_stats=constraint_stats,
                         )
 
                         for proposal in proposals:
@@ -709,6 +725,8 @@ def sequential_synthesize(
             "evaluation_cache_hits": (
                 cache.hits - hit_start
             ),
+            # V7c constraint accounting.
+            **constraint_stats,
         })
 
     return SequentialResult(

@@ -339,3 +339,121 @@ def test_constraints_preserve_successful_revisions():
 
     assert SOLID_EXPECTED in successful
     assert successful <= constrained
+
+def test_production_constrained_equivalence():
+    from src.symbolic.revision import _source_proposals
+
+    engine, record, _ = make_case(
+        SOLID_EXAMPLES,
+        SOLID_PARENT,
+    )
+
+    stats = {}
+
+    production = tuple(
+        proposal.expression
+        for proposal in _source_proposals(
+            engine,
+            SOLID_POOLS,
+            record,
+            guided=True,
+            allow_composition=False,
+            constrained=True,
+            constraint_stats=stats,
+        )
+    )
+
+    diagnostic = tuple(generate_variants(
+        engine,
+        SOLID_POOLS,
+        record,
+        **STRATEGIES["constrained"],
+    ))
+
+    assert production == diagnostic
+    assert stats["constraint_rejections"] > 0
+
+
+def test_constrained_solver_integration(monkeypatch):
+    from src.solver import solve_task
+    from src.symbolic import sequential
+    from src.symbolic.expressions import format_expression
+
+    monkeypatch.setattr(
+        SymbolicSynthesizer,
+        "prepare_candidates",
+        lambda self: iter((SOLID_PARENT,)),
+    )
+
+    monkeypatch.setattr(
+        sequential,
+        "build_expression_pools",
+        lambda engine: SOLID_POOLS,
+    )
+
+    task = {
+        "train": SOLID_EXAMPLES,
+        "test": [{
+            "input": [[2, 2, 2, 0]],
+        }],
+    }
+
+    predictions, survivors, history = solve_task(
+        task,
+        revision_mode="partial",
+        constrained_revision=True,
+        max_symbolic_candidates=80,
+        max_symbolic_survivors=8,
+    )
+
+    second = history[-1]
+
+    assert second["version_space_exhausted"]
+    assert second["version_space_recovered"]
+    assert second["recovery_source"] == "revision"
+
+    assert second["constraint_rejections"] > 0
+
+    assert second["constraint_rejections"] == (
+        second["applicability_rejections"]
+        + second["dimensional_rejections"]
+    )
+
+    assert any(
+        witness["child"] == format_expression(SOLID_EXPECTED)
+        for witness in second["revision_witnesses"]
+    )
+
+    assert survivors
+
+    assert [[2, 2, 2]] in (
+        predictions[0]["attempt_1"],
+        predictions[0]["attempt_2"],
+    )
+
+    assert sum(
+        stage["symbolic_candidates_tested"]
+        for stage in history
+    ) <= 80
+
+    for stage in history:
+        assert (
+            stage["ordinary_candidates_tested"]
+            + stage["revision_attempts"]
+            == stage["symbolic_candidates_tested"]
+        )
+
+
+def test_constrained_revision_disabled_by_default():
+    from src.evaluate import CONFIGURATIONS
+    from src.symbolic.sequential import RevisionConfig
+
+    assert not RevisionConfig().constrained_revision
+
+    baseline = CONFIGURATIONS["v7_partial_800"]
+    constrained = CONFIGURATIONS["v7_constrained_800"]
+
+    assert constrained == {
+        **baseline,
+        "constrained_revision": True,
+    }

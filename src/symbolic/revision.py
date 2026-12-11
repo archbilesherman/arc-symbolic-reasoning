@@ -21,6 +21,7 @@ from .generalization import (
 from .revision_memory import RememberedFailure
 from .synthesis_grammar import expression_key
 from .types import SymbolicType as T
+from .revision_constraints import RevisionConstraints
 
 from .validation import (
     validate_expression,
@@ -342,6 +343,8 @@ def _source_proposals(
     *,
     guided,
     allow_composition,
+    constrained=False,
+    constraint_stats=None,
 ):
     """Generate bounded modifications of one remembered hypothesis."""
 
@@ -355,6 +358,15 @@ def _source_proposals(
             ),
             "replacement_key": _replacement_ranker(record),
         }
+
+    if constrained:
+        constraints = RevisionConstraints(
+            engine,
+            record,
+            stats=constraint_stats,
+        )
+
+        options["replacement_filter"] = constraints.allows
 
     observed_values = (
         _preserved_values(engine, record)
@@ -413,6 +425,8 @@ def revision_proposals(
     mode,
     max_sources=16,
     max_depth=2,
+    constrained=False,
+    constraint_stats=None,
 ):
     """Interleave revisions from eligible remembered hypotheses."""
 
@@ -435,6 +449,8 @@ def revision_proposals(
             record,
             guided=guided,
             allow_composition=allow_composition,
+            constrained=constrained,
+            constraint_stats=constraint_stats,
         )
         for record in sources
     ))

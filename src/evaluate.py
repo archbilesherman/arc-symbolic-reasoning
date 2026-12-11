@@ -94,6 +94,19 @@ CONFIGURATIONS.update({
     },
 })
 
+# V7b scheduling ablation
+# Identical to V7a Partial except when the version space becomes exhausted
+CONFIGURATIONS["v7_revision_first_800"] = {
+    **CONFIGURATIONS["v7_partial_800"],
+    "revision_first_on_exhaustion": True,
+}
+
+# V7c: semantics-constrained hypothesis revision.
+# Isolate constraints against V7a Partial.
+CONFIGURATIONS["v7_constrained_800"] = {
+    **CONFIGURATIONS["v7_partial_800"],
+    "constrained_revision": True,
+}
 
 REVISION_COUNTERS = (
     "newly_contradicted",
@@ -112,15 +125,12 @@ REVISION_COUNTERS = (
     "memory_refresh_evaluations",
     "survivor_recheck_evaluations",
     "evaluation_cache_hits",
+    "constraint_checks",
+    "constraint_rejections",
+    "applicability_rejections",
+    "dimensional_rejections",
+    "constraint_intermediate_evaluations",
 )
-
-# V7b scheduling ablation
-# Identical to V7a Partial except when the version space becomes exhausted
-CONFIGURATIONS["v7_revision_first_800"] = {
-    **CONFIGURATIONS["v7_partial_800"],
-    "revision_first_on_exhaustion": True,
-}
-
 
 def summarize_revision_history(history):
     """Aggregate sequential reasoning metrics for one task."""

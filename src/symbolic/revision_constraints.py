@@ -38,7 +38,7 @@ def region_dimensions(region):
 class RevisionConstraints:
     """Necessary conditions for a successful single substitution."""
 
-    def __init__(self, engine, record):
+    def __init__(self, engine, record, *, stats=None):
         self.engine = engine
         self.record = record
         self.parent = record.expression
@@ -76,13 +76,16 @@ class RevisionConstraints:
             )
         )
 
-        self.stats = {
-            "constraint_checks": 0,
-            "constraint_rejections": 0,
-            "applicability_rejections": 0,
-            "dimensional_rejections": 0,
-            "constraint_intermediate_evaluations": 0,
-        }
+        self.stats = stats if stats is not None else {}
+
+        for key in (
+            "constraint_checks",
+            "constraint_rejections",
+            "applicability_rejections",
+            "dimensional_rejections",
+            "constraint_intermediate_evaluations",
+        ):
+            self.stats.setdefault(key, 0)
 
     def eager_closed_path(self, path):
         """Exclude paths inside conditionally executed query bodies."""
