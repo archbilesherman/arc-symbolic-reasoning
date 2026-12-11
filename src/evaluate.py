@@ -114,6 +114,13 @@ REVISION_COUNTERS = (
     "evaluation_cache_hits",
 )
 
+# V7b scheduling ablation
+# Identical to V7a Partial except when the version space becomes exhausted
+CONFIGURATIONS["v7_revision_first_800"] = {
+    **CONFIGURATIONS["v7_partial_800"],
+    "revision_first_on_exhaustion": True,
+}
+
 
 def summarize_revision_history(history):
     """Aggregate sequential reasoning metrics for one task."""

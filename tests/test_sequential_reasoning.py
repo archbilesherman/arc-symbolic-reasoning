@@ -393,3 +393,133 @@ def test_real_grammar_integration():
 
     assert result.expressions
     assert result.candidates_tested <= 80
+
+@pytest.mark.parametrize(
+    "revision_first,retain_valid",
+    (
+        (False, False),
+        (True, False),
+        (False, True),
+        (True, True),
+    ),
+)
+def test_revision_first_scheduling(
+    monkeypatch,
+    revision_first,
+    retain_valid,
+):
+    from src.symbolic.revision import RevisionProposal
+
+    events = []
+
+    def candidate_stream(engine):
+        if len(engine.contexts) == 1:
+            yield PARENT
+
+            if retain_valid:
+                yield EXPECTED
+
+        else:
+            events.append("ordinary")
+            yield EXPECTED
+
+    def controlled_revisions(
+        engine,
+        pools,
+        memory,
+        **kwargs,
+    ):
+        events.append("revision")
+
+        source = memory.get(PARENT)
+
+        if source is not None:
+            yield RevisionProposal(
+                expression=EXPECTED,
+                source=source,
+                operator="substitution",
+            )
+
+    monkeypatch.setattr(
+        SymbolicSynthesizer,
+        "prepare_candidates",
+        candidate_stream,
+    )
+
+    monkeypatch.setattr(
+        sequential,
+        "build_expression_pools",
+        lambda engine: {},
+    )
+
+    monkeypatch.setattr(
+        sequential,
+        "revision_proposals",
+        controlled_revisions,
+    )
+
+    task = {
+        "train": EXAMPLES,
+        "test": [{
+            "input": [[5, 5, 3]],
+        }],
+    }
+
+    predictions, survivors, history = solve_task(
+        task,
+        revision_mode="partial",
+        revision_first_on_exhaustion=revision_first,
+        max_symbolic_candidates=80,
+        max_symbolic_survivors=8,
+    )
+
+    first, second = history
+
+    assert first["total_survivors"] == (
+        2 if retain_valid else 1
+    )
+
+    assert second["newly_contradicted"] == 1
+
+    assert second["version_space_exhausted"] == (
+        not retain_valid
+    )
+
+    if retain_valid:
+        # Revision-first should not activate while at least
+        # one previously consistent hypothesis survives.
+        assert events[0] == "ordinary"
+
+        assert not second["version_space_recovered"]
+        assert second["recovery_source"] is None
+
+    else:
+        expected_source = (
+            "revision"
+            if revision_first
+            else "ordinary"
+        )
+
+        assert events[0] == expected_source
+
+        assert second["version_space_recovered"]
+        assert second["recovery_source"] == expected_source
+
+    assert survivors
+
+    assert [[5, 5, 5]] in (
+        predictions[0]["attempt_1"],
+        predictions[0]["attempt_2"],
+    )
+
+    assert sum(
+        stage["symbolic_candidates_tested"]
+        for stage in history
+    ) <= 80
+
+    for stage in history:
+        assert (
+            stage["ordinary_candidates_tested"]
+            + stage["revision_attempts"]
+            == stage["symbolic_candidates_tested"]
+        )

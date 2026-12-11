@@ -50,6 +50,8 @@ class RevisionConfig:
     near_miss_threshold: float = 0.10
     revision_fraction: float = 0.50
 
+    revision_first_on_exhaustion: bool = False
+
     def __post_init__(self):
         if self.mode not in REVISION_MODES:
             raise ValueError(
@@ -59,6 +61,11 @@ class RevisionConfig:
         if type(self.persistent_memory) is not bool:
             raise ValueError(
                 "persistent_memory must be Boolean"
+            )
+
+        if type(self.revision_first_on_exhaustion) is not bool:
+            raise ValueError(
+                "revision_first_on_exhaustion must be Boolean"
             )
 
         for value in (
@@ -160,6 +167,7 @@ def sequential_synthesize(
     *,
     synthesis_config=None,
     revision_config=None,
+    failure_observer=None,
 ):
     """Reason over observed demonstration prefixes.
 
@@ -289,6 +297,17 @@ def sequential_synthesize(
             cumulative_budget - total_candidates,
         )
 
+        if failure_observer is not None and exhausted:
+            failure_observer(
+                stage=stage,
+                examples=tuple(observed),
+                records=memory.eligible(
+                    reasoning.mode,
+                    max_depth=reasoning.max_revision_depth,
+                ),
+                stage_budget=stage_budget,
+            )
+        
         tested = 0
         ordinary_tested = 0
         revision_tested = 0
@@ -484,8 +503,6 @@ def sequential_synthesize(
             )
 
             if use_memory:
-                # Allow an ordinary search tranche to produce
-                # useful current-prefix failure evidence.
                 revision_budget = int(
                     stage_budget * reasoning.revision_fraction
                 )
@@ -494,14 +511,21 @@ def sequential_synthesize(
                     stage_budget - revision_budget
                 )
 
-                consume_ordinary(ordinary_budget)
+                def eligible_sources():
+                    return memory.eligible(
+                        reasoning.mode,
+                        max_depth=reasoning.max_revision_depth,
+                    )
 
-                eligible = memory.eligible(
-                    reasoning.mode,
-                    max_depth=reasoning.max_revision_depth,
-                )
+                def consume_revisions():
+                    """Use the reserved revision budget."""
 
-                if has_capacity() and eligible:
+                    if not has_capacity():
+                        return
+
+                    if not eligible_sources():
+                        return
+
                     pools = build_expression_pools(engine)
 
                     revision_limit = min(
@@ -564,10 +588,26 @@ def sequential_synthesize(
                         if revision_tested == round_start:
                             break
 
-            # Sequential control uses ordinary search only.
-            # Other configurations return unused revision
-            # capacity to ordinary synthesis.
-            consume_ordinary(stage_budget)
+                revision_first = (
+                    reasoning.revision_first_on_exhaustion
+                    and exhausted
+                    and bool(eligible_sources())
+                )
+
+                if revision_first:
+                    # V7b: attempt to repair existing knowledge
+                    # before searching for new hypotheses.
+                    consume_revisions()
+
+                else:
+                    # V7a: allow ordinary synthesis to generate
+                    # current-prefix evidence before revision.
+                    consume_ordinary(ordinary_budget)
+                    consume_revisions()
+
+            # Return all remaining capacity to ordinary synthesis.
+            # The sequential control reaches this directly.
+            consume_ordinary(stage_budget)        
 
         total_candidates += tested
 

@@ -122,3 +122,15 @@ These configurations isolate sequential observation, structural
 revision, evidence-guided candidate prioritization, and
 persistent failure memory without introducing additional
 symbolic primitives.
+
+### V7b: Revision-First Recovery
+
+V7a prioritizes ordinary synthesis before structural revision, including when new evidence exhausts the active version space.
+
+V7b introduces an optional revision-first scheduling policy. When all previously surviving hypotheses become inconsistent and eligible failure knowledge is available, the agent attempts structural revision before ordinary synthesis.
+
+The revision operators, primitive vocabulary, memory capacity, hypothesis ranking, and total candidate budget remain unchanged.
+
+The `v7_revision_first_800` configuration is derived directly from `v7_partial_800`, allowing the scheduling policy to be evaluated independently of other architectural changes.
+
+Recovery attribution alone does not establish that revision is superior to ordinary synthesis. Evaluation must additionally consider recovery frequency, computational efficiency, final hypothesis coverage, and held-out prediction accuracy.
