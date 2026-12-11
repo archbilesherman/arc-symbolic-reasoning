@@ -276,6 +276,7 @@ def generalize_expression(
     max_depth=16,
     location_key=None,
     replacement_key=None,
+    replacement_filter=None,
 ):
     """Produce bounded, type-preserving subtree revisions.
 
@@ -330,14 +331,27 @@ def generalize_expression(
                     alternative,
                 ),
             )
-
+            
         for alternative in options:
-            if alternative != original:
-                yield replace_subexpression(
-                    expression,
+            if alternative == original:
+                continue
+
+            if (
+                replacement_filter is not None
+                and not replacement_filter(
                     path,
+                    original,
+                    symbolic_type,
                     alternative,
                 )
+            ):
+                continue
+
+            yield replace_subexpression(
+                expression,
+                path,
+                alternative,
+            )
 
     candidates = interleave_streams(*(
         alternatives_at(path, original, scope)

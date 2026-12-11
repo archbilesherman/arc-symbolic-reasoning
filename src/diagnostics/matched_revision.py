@@ -19,6 +19,7 @@ from src.symbolic.composition import build_expression_pools
 from src.symbolic.expressions import format_expression
 from src.symbolic.failure_evidence import evaluate_evidence
 from src.symbolic.generalization import generalize_expression
+from src.symbolic.revision_constraints import RevisionConstraints
 
 from src.symbolic.revision import (
     _location_ranker,
@@ -55,6 +56,13 @@ STRATEGIES = {
         "max_variants": 128,
         "max_trials": 1024,
     },
+}
+
+STRATEGIES["constrained"] = {
+    "guided": True,
+    "constrained": True,
+    "max_variants": 16,
+    "max_trials": 64,
 }
 
 
@@ -110,8 +118,10 @@ def generate_variants(
     guided,
     max_variants,
     max_trials,
+    constrained=False,
+    stats=None,
 ):
-    """Reuse V7a substitution with configurable proposal bounds."""
+    """Generate bounded substitutions with optional constraints."""
 
     options = {}
 
@@ -123,6 +133,16 @@ def generate_variants(
             ),
             "replacement_key": _replacement_ranker(record),
         }
+
+    constraints = None
+
+    if constrained:
+        constraints = RevisionConstraints(
+            engine,
+            record,
+        )
+
+        options["replacement_filter"] = constraints.allows
 
     observed_values = (
         _preserved_values(engine, record)
@@ -141,6 +161,9 @@ def generate_variants(
         max_depth=engine.config.max_depth,
         **options,
     )
+
+    if constraints is not None and stats is not None:
+        stats.update(constraints.stats)
 
 
 def evaluate_strategy(
@@ -170,10 +193,13 @@ def evaluate_strategy(
         if outcome.exact
     )
 
+    constraint_stats = {}
+
     for expression in generate_variants(
         engine,
         pools,
         record,
+        stats=constraint_stats,
         **strategy,
     ):
         candidates.append(expression)
@@ -244,6 +270,7 @@ def evaluate_strategy(
             format_expression(expression)
             for expression in successes
         ],
+        "constraint_stats": constraint_stats,
     }
 
     return result, tuple(candidates)
@@ -654,6 +681,20 @@ def summarize(records):
                 item["intermediate_evaluations"]
                 for item in outcomes
             ),
+
+            "constraint_stats": {
+                key: sum(
+                    item.get("constraint_stats", {}).get(key, 0)
+                    for item in outcomes
+                )
+                for key in (
+                    "constraint_checks",
+                    "constraint_rejections",
+                    "applicability_rejections",
+                    "dimensional_rejections",
+                    "constraint_intermediate_evaluations",
+                )
+            },
         }
 
     def recovered(parent, strategy):
@@ -731,6 +772,35 @@ def summarize(records):
             "mean_candidate_jaccard": safe_rate(
                 sum(overlaps),
                 len(overlaps),
+            ),
+            "constrained_only_vs_guided": sum(
+                recovered(parent, "constrained")
+                and not recovered(parent, "guided")
+                for parent in parents
+            ),
+
+            "guided_only_vs_constrained": sum(
+                recovered(parent, "guided")
+                and not recovered(parent, "constrained")
+                for parent in parents
+            ),
+
+            "both_guided_and_constrained": sum(
+                recovered(parent, "guided")
+                and recovered(parent, "constrained")
+                for parent in parents
+            ),
+
+            "expanded_repairs_captured_by_constraints": sum(
+                recovered(parent, "expanded")
+                and recovered(parent, "constrained")
+                for parent in parents
+            ),
+
+            "constrained_only_vs_expanded": sum(
+                recovered(parent, "constrained")
+                and not recovered(parent, "expanded")
+                for parent in parents
             ),
         },
 
